@@ -147,9 +147,9 @@ func chooseAbilityKeys(in *bufio.Reader) {
 	}
 	fmt.Println()
 	fmt.Println("  1) Default: Q / W / E / R")
-	fmt.Println("  2) Bottom row: Z / X / C / V  (frees WASD for camera)")
-	fmt.Println("  3) Function keys: F1 / F2 / F3 / F4")
-	fmt.Println("  4) Alt + Q / W / E / R")
+	fmt.Println("  2) Function keys: F1 / F2 / F3 / F4  (frees WASD for camera)")
+	fmt.Println("  3) Shift + 1 / 2 / 3 / 4             (frees WASD for camera)")
+	fmt.Println("  4) Shift + Q / W / E / R             (frees WASD for camera)")
 	fmt.Println("  5) Custom (set each slot individually)")
 	fmt.Println("  6) Off (disable keyboard hotkeys; click icons or use controller)")
 	fmt.Println("  Press Enter to keep current")
@@ -161,15 +161,15 @@ func chooseAbilityKeys(in *bufio.Reader) {
 		saveSettings()
 		say("Ability hotkeys set to %s. Applies the next time the game starts.", abilityKeysLabel())
 	case "2":
-		settings.AbilityKeys = []string{"Z", "X", "C", "V"}
-		saveSettings()
-		say("Ability hotkeys set to %s. Applies the next time the game starts.", abilityKeysLabel())
-	case "3":
 		settings.AbilityKeys = []string{"F1", "F2", "F3", "F4"}
 		saveSettings()
 		say("Ability hotkeys set to %s. Applies the next time the game starts.", abilityKeysLabel())
+	case "3":
+		settings.AbilityKeys = []string{"Shift+1", "Shift+2", "Shift+3", "Shift+4"}
+		saveSettings()
+		say("Ability hotkeys set to %s. Applies the next time the game starts.", abilityKeysLabel())
 	case "4":
-		settings.AbilityKeys = []string{"Alt+Q", "Alt+W", "Alt+E", "Alt+R"}
+		settings.AbilityKeys = []string{"Shift+Q", "Shift+W", "Shift+E", "Shift+R"}
 		saveSettings()
 		say("Ability hotkeys set to %s. Applies the next time the game starts.", abilityKeysLabel())
 	case "6":
