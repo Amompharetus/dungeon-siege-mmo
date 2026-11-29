@@ -55,7 +55,7 @@ func TestJoinGuardRecordsAndTicket(t *testing.T) {
 	}
 }
 
-func TestJoinGuardLongCharacterNames(t *testing.T) {
+func TestJoinGuardCharacterNameLengthCap(t *testing.T) {
 	p := &Portal{cfg: Config{JoinTicketMinutes: 20, JoinNewCharMaxXP: 500, JoinToleranceXP: 1000, JoinTolerancePct: 5,
 		Servers: []ServerEntry{{ID: "na", ShardKey: "k123"}}, DataDir: t.TempDir()},
 		accounts: map[string]*Account{}, refusals: map[string]refusal{}}
@@ -63,27 +63,27 @@ func TestJoinGuardLongCharacterNames(t *testing.T) {
 	p.accounts["nikita"] = a
 	hexName := func(s string) string { return hex.EncodeToString([]byte(s)) }
 
-	name77 := strings.Repeat("I", 77)
-	name127 := strings.Repeat("A", 127)
-	name129 := strings.Repeat("Z", 129)
+	name20 := strings.Repeat("W", 20)
+	name20Utf8 := strings.Repeat("Ä", 20) // 40 bytes, 20 runes
+	name21 := strings.Repeat("I", 21)
 
 	p.shardReportLocked("na", map[string]string{
-		"pc0": "nikita|" + hexName(name77) + "|483388",
-		"pc1": "nikita|" + hexName(name127) + "|1234",
-		"pc2": "nikita|" + hexName(name129) + "|9999",
+		"pc0": "nikita|" + hexName(name20) + "|483388",
+		"pc1": "nikita|" + hexName(name20Utf8) + "|1234",
+		"pc2": "nikita|" + hexName(name21) + "|9999",
 	})
 
-	if r := a.Chars[strings.ToLower(name77)]; r == nil || r.XP != 483388 || r.Name != name77 {
-		t.Fatalf("77-byte name should be recorded, got %+v", r)
+	if r := a.Chars[strings.ToLower(name20)]; r == nil || r.XP != 483388 || r.Name != name20 {
+		t.Fatalf("20-char name should be recorded, got %+v", r)
 	}
-	if r := a.Chars[strings.ToLower(name127)]; r == nil || r.XP != 1234 {
-		t.Fatalf("127-byte name should be recorded, got %+v", r)
+	if r := a.Chars[charKey(name20Utf8)]; r == nil || r.XP != 1234 {
+		t.Fatalf("20-rune UTF-8 name should be recorded, got %+v", r)
 	}
-	if r := a.Chars[strings.ToLower(name129)]; r != nil {
-		t.Fatalf(">128-byte name should still be rejected, got %+v", r)
+	if r := a.Chars[strings.ToLower(name21)]; r != nil {
+		t.Fatalf(">20-char name should be rejected, got %+v", r)
 	}
 	tk := p.ticketLocked(a, "na")
-	if !strings.Contains(tk, hexName(name77)+":483388") {
-		t.Fatalf("ticket missing 77-byte character: %s", tk)
+	if !strings.Contains(tk, hexName(name20)+":483388") {
+		t.Fatalf("ticket missing 20-char character: %s", tk)
 	}
 }

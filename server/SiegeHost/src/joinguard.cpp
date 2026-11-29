@@ -122,6 +122,16 @@ std::string CharKey(const std::string& s) {
     return k;
 }
 
+size_t Utf8CharCount(const std::string& s) {
+    size_t n = 0;
+    for (unsigned char c : s) {
+        if ((c & 0xC0) != 0x80) ++n;
+    }
+    return n;
+}
+
+constexpr size_t kMaxCharacterNameChars = 20;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Shared state (DirectPlay threads + main thread)
 // ---------------------------------------------------------------------------------------------------------------
@@ -739,6 +749,20 @@ void JoinGuardServerTick() {
         if (!known || snapshot.kicked) continue;  // the host itself, ghosts of players who left
         Joined j = snapshot;
         j.hero = HeroName(pl);
+        if (!j.hero.empty()) {
+            size_t nameChars = Utf8CharCount(j.hero);
+            if (nameChars > kMaxCharacterNameChars) {
+                char detail[400];
+                snprintf(detail, sizeof detail,
+                         "Character name is too long (%zu characters; maximum is %zu). Please create a character with a shorter name.",
+                         nameChars, kMaxCharacterNameChars);
+                Kick(pl, j, "character", detail);
+                Lock l;
+                auto f = g_joined.find(mach);
+                if (f != g_joined.end() && !f->second.departedTick) f->second = j;
+                continue;
+            }
+        }
         long long xp;
         int members;
         if (PartyXp(pl, xp, members)) {

@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const version = "0.7.4"
+const version = "0.7.5"
 
 // See SiegeServer-24-7: absent means 30 Hz, so a portal.json that update.sh preserved still tells
 // launchers the new rate. Host and client must agree, so this comes from the server entry.

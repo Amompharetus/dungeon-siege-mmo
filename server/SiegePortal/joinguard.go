@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type CharRec struct {
@@ -164,10 +165,13 @@ func (p *Portal) shardReportLocked(serverID string, fields map[string]string) {
 			acct := p.accounts[strings.ToLower(f[0])]
 			nameB, err1 := hex.DecodeString(f[1])
 			xp, err2 := strconv.ParseInt(f[2], 10, 64)
-			if acct == nil || err1 != nil || err2 != nil || xp < 0 || len(nameB) == 0 || len(nameB) > 128 {
+			if acct == nil || err1 != nil || err2 != nil || xp < 0 || len(nameB) == 0 || len(nameB) > 80 {
 				continue
 			}
 			name := string(nameB)
+			if utf8.RuneCountInString(name) > 20 {
+				continue
+			}
 			key := charKey(name)
 			if key == "" {
 				continue
