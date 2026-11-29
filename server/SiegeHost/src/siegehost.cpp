@@ -183,6 +183,11 @@ static void LoadConfig() {
     g_cfg.gamepadDeadzone    = iniFloat("Deadzone",    0.18f, 0.05f, 0.60f);
     g_cfg.gamepadCameraSpeed = iniFloat("CameraSpeed", 1.00f, 0.25f, 3.00f);
     g_cfg.gamepadCursorSpeed = iniFloat("CursorSpeed", 1.00f, 0.25f, 3.00f);
+    const char* ca = "CharacterAbilities";
+    g_cfg.abilityKeys[0] = IniString(ca, "Key0", "Q", ini);
+    g_cfg.abilityKeys[1] = IniString(ca, "Key1", "W", ini);
+    g_cfg.abilityKeys[2] = IniString(ca, "Key2", "E", ini);
+    g_cfg.abilityKeys[3] = IniString(ca, "Key3", "R", ini);
 }
 
 // ----------------------------------------------------------------------------------------------

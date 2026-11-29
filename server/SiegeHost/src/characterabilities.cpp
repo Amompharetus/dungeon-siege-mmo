@@ -7,6 +7,7 @@
 
 #include "characterabilities.h"
 #include "ability_cooldown.h"
+#include "ability_keys.h"
 #include "buffui_helpers.h"
 #include "sharedstash.h"
 #include "siegehost.h"
@@ -156,8 +157,41 @@ PowerDef g_powers[4] = {
 
 abilitycd::CooldownTracker g_clientAbilityCd;
 
+abilitykeys::KeyBind g_abilityBinds[4];
+bool                 g_abilityBindsInit = false;
+bool                 g_consumedAbilityKey[4] = { false, false, false, false };
+
+void EnsureAbilityBindsLoaded() {
+    if (g_abilityBindsInit) return;
+    g_abilityBindsInit = true;
+    static const char* const kDefaults[4] = { "Q", "W", "E", "R" };
+    for (int i = 0; i < 4; ++i) {
+        g_abilityBinds[i] = abilitykeys::ParseKeyBindOrDefault(Cfg().abilityKeys[i], kDefaults[i]);
+    }
+    Log("CharacterAbilities: hotkeys loaded [0=%s, 1=%s, 2=%s, 3=%s]",
+        g_abilityBinds[0].display, g_abilityBinds[1].display,
+        g_abilityBinds[2].display, g_abilityBinds[3].display);
+}
+
+uint8_t CurrentKeyMods() {
+    uint8_t m = 0;
+    if ((GetKeyState(VK_CONTROL) & 0x8000) != 0) m |= abilitykeys::kModCtrl;
+    if ((GetKeyState(VK_MENU)    & 0x8000) != 0) m |= abilitykeys::kModAlt;
+    if ((GetKeyState(VK_SHIFT)   & 0x8000) != 0) m |= abilitykeys::kModShift;
+    return m;
+}
+
+bool IsOptionsOrMenuOpen() {
+    return eng::InterfaceVisible("options_bindings") ||
+           eng::InterfaceVisible("options_input") ||
+           eng::InterfaceVisible("options_game") ||
+           eng::InterfaceVisible("options_audio") ||
+           eng::InterfaceVisible("options_video") ||
+           eng::InterfaceVisible("in_game_menu");
+}
+
 bool g_eatNextChar = false;
-WPARAM g_eatCharVal = 0;
+DWORD g_eatCharTick = 0;
 
 bool Readable(const void* p, size_t n) {
     if (!p) return false;
@@ -1542,10 +1576,12 @@ static void UpdateAbilityUI() {
             if (showOption1) SetTextWindow(awpCd, cdStr, cdColor, s_cachedAwpCd[i]);
         }
         if (awpKey) {
-            SetWindowVisible(awpKey, showOption1);
-            if (showOption1) {
-                char kbuf[2] = { g_powers[i].keyChar, '\0' };
-                SetTextWindow(awpKey, kbuf, keyColor, s_cachedAwpKey[i]);
+            EnsureAbilityBindsLoaded();
+            const char* lbl = g_abilityBinds[i].hudLabel;
+            bool showKey = showOption1 && lbl[0] != '\0';
+            SetWindowVisible(awpKey, showKey);
+            if (showKey) {
+                SetTextWindow(awpKey, lbl, keyColor, s_cachedAwpKey[i]);
             }
         }
     }
@@ -1949,23 +1985,39 @@ bool CharacterAbilities_FilterKey(LPMSG msg) {
     if (Cfg().role == Role::Server) return false;
     if (!IsInGame()) return false;
 
-    // If chat or any text input is active, never intercept keys or eat characters
-    if (IsChatActive()) {
+    EnsureAbilityBindsLoaded();
+
+    // If chat, text input, or the Options/ESC keybinding menu is active, never intercept keys
+    if (IsChatActive() || IsOptionsOrMenuOpen()) {
         g_eatNextChar = false;
-        g_eatCharVal = 0;
+        memset(g_consumedAbilityKey, 0, sizeof(g_consumedAbilityKey));
         return false;
     }
 
-    // Handle character eating to avoid letter leaking if key was consumed
-    if (msg->message == WM_CHAR) {
-        if (g_eatNextChar && (msg->wParam == g_eatCharVal ||
-                              msg->wParam == 'q' || msg->wParam == 'Q' ||
-                              msg->wParam == 'w' || msg->wParam == 'W' ||
-                              msg->wParam == 'e' || msg->wParam == 'E' ||
-                              msg->wParam == 'r' || msg->wParam == 'R' ||
-                              msg->wParam == ';' || msg->wParam == ':')) {
+    // Eat only the translated WM_CHAR / WM_SYSCHAR immediately paired with a keydown we just consumed
+    if (msg->message == WM_CHAR || msg->message == WM_SYSCHAR) {
+        if (g_eatNextChar) {
+            bool fresh = (DWORD)(GetTickCount() - g_eatCharTick) < 100;
             g_eatNextChar = false;
-            g_eatCharVal = 0;
+            if (fresh) {
+                msg->message = WM_NULL;
+                msg->wParam = 0;
+                msg->lParam = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP) {
+        bool ate = false;
+        for (int i = 0; i < 4; ++i) {
+            if (g_consumedAbilityKey[i] && g_abilityBinds[i].vk != 0 && msg->wParam == (WPARAM)g_abilityBinds[i].vk) {
+                g_consumedAbilityKey[i] = false;
+                ate = true;
+            }
+        }
+        if (ate) {
             msg->message = WM_NULL;
             msg->wParam = 0;
             msg->lParam = 0;
@@ -1974,20 +2026,12 @@ bool CharacterAbilities_FilterKey(LPMSG msg) {
         return false;
     }
 
-    if (msg->message == WM_KEYUP) {
-        if (msg->wParam == 'Q' || msg->wParam == 'W' || msg->wParam == 'E' || msg->wParam == 'R') {
-            msg->message = WM_NULL;
-            msg->wParam = 0;
-            msg->lParam = 0;
-            return true;
-        }
-        return false;
-    }
-
-    if (msg->message != WM_KEYDOWN) return false;
+    if (msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN) return false;
+    // Any new keydown invalidates any lingering eat flag from a non-char key (e.g. F1..F12)
+    g_eatNextChar = false;
 
     // Support Shift + ; (VK_OEM_1) hotkey to toggle BuffUI panel
-    if (msg->wParam == VK_OEM_1 && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
+    if (msg->message == WM_KEYDOWN && msg->wParam == VK_OEM_1 && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
         if ((msg->lParam & 0x40000000) == 0) {
             bool vis = eng::InterfaceVisible("BuffUI");
             bool newVis = !vis;
@@ -2014,30 +2058,26 @@ bool CharacterAbilities_FilterKey(LPMSG msg) {
         msg->wParam = 0;
         msg->lParam = 0;
         g_eatNextChar = true;
-        g_eatCharVal = ':';
+        g_eatCharTick = GetTickCount();
         return true;
     }
 
-    // Check which slot
-    WPARAM key = msg->wParam;
-    int slot = -1;
-    switch (key) {
-        case 'Q': slot = 0; break;
-        case 'W': slot = 1; break;
-        case 'E': slot = 2; break;
-        case 'R': slot = 3; break;
-        default: return false;
-    }
+    // Match configured ability hotkey (only intercepts keys bound by the player)
+    uint8_t mods = CurrentKeyMods();
+    if (msg->message == WM_SYSKEYDOWN) mods |= abilitykeys::kModAlt;
+    int slot = abilitykeys::FindMatchingSlot(g_abilityBinds, (uint16_t)msg->wParam, mods);
+    if (slot < 0) return false;
 
     if ((msg->lParam & 0x40000000) == 0) {
         TriggerAbility(slot);
     }
 
-    // Consume input
+    // Consume input only for the bound key
+    g_consumedAbilityKey[slot] = true;
     msg->message = WM_NULL;
     msg->wParam = 0;
     msg->lParam = 0;
     g_eatNextChar = true;
-    g_eatCharVal = key;
+    g_eatCharTick = GetTickCount();
     return true;
 }

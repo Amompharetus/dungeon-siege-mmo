@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.44"
+#define SIEGEHOST_VERSION "1.5.45"
 
 enum class Role { None, Server, Client };
 
@@ -75,6 +75,8 @@ struct Config {
     int   gamepadInvertCamX  = 0;
     int   gamepadInvertCamY  = 0;
     int   gamepadShowHints   = 1;
+    // [CharacterAbilities] (1.5.45 - configurable keyboard hotkeys; "Off"/"None" unbinds a slot)
+    std::string abilityKeys[4] = { "Q", "W", "E", "R" };
 };
 
 extern HWND g_gameHwnd;
