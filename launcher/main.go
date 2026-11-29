@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const version = "1.3.8"
+const version = "1.3.9"
 
 type Settings struct {
 	PortalURL       string `json:"portal_url"` // e.g. http://my-server.example.com:8440
@@ -53,7 +53,15 @@ var (
 	downloadClient = &http.Client{Timeout: 15 * time.Minute}
 	serverArg string
 	stdin     = bufio.NewReader(os.Stdin) // one shared reader: separate readers swallow each other's buffered input
+	unlock    func()
 )
+
+func releaseInstanceLock() {
+	if unlock != nil {
+		unlock()
+		unlock = nil
+	}
+}
 
 func main() {
 	exe, _ := os.Executable()
@@ -70,7 +78,25 @@ func main() {
 	logFile, _ = os.OpenFile(filepath.Join(gameDir, "SiegeHostLogs", "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	say("==== SiegeLauncher %s ====", version)
 	migrateLegacyFolders()
+	waited := false
+	rel, lockErr := acquireInstanceLock(gameDir, 15*time.Second, func() {
+		waited = true
+		say("Waiting for the previous SiegeLauncher window to finish saving...")
+	})
+	if lockErr != nil {
+		say("")
+		say("ERROR: %v", lockErr)
+		say("(details in SiegeHostLogs\\launcher.log — send that file to the server admin)")
+		pause()
+		os.Exit(1)
+	}
+	unlock = rel
+	defer releaseInstanceLock()
+	if waited {
+		say("Previous launcher finished. Continuing...")
+	}
 	if err := run(); err != nil {
+		releaseInstanceLock()
 		say("")
 		say("ERROR: %v", err)
 		say("(details in SiegeHostLogs\\launcher.log — send that file to the server admin)")
@@ -567,6 +593,7 @@ func run() error {
 			}
 			clearPending()
 			say("All saved online. See you next time!")
+			releaseInstanceLock()
 			time.Sleep(3 * time.Second)
 			return nil
 		}
@@ -1316,7 +1343,11 @@ func uploadSave(profile, session string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := doReq("PUT", "/api/save?session="+session, settings.Token, bytes.NewReader(z), "application/zip")
+	path := "/api/save?session=" + url.QueryEscape(session)
+	if host, herr := os.Hostname(); herr == nil && strings.TrimSpace(host) != "" {
+		path += "&machine=" + url.QueryEscape(host)
+	}
+	resp, err := doReq("PUT", path, settings.Token, bytes.NewReader(z), "application/zip")
 	if err != nil {
 		return err
 	}
@@ -1519,6 +1550,7 @@ func autoUpdate() error {
 	}
 	if selfUpdated {
 		say("Launcher updated, restarting it...")
+		releaseInstanceLock()
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		cmd.Env = append(os.Environ(), "SIEGELAUNCHER_UPDATED=1")

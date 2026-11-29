@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const version = "0.7.3"
+const version = "0.7.4"
 
 // See SiegeServer-24-7: absent means 30 Hz, so a portal.json that update.sh preserved still tells
 // launchers the new rate. Host and client must agree, so this comes from the server entry.
@@ -842,6 +842,7 @@ func (p *Portal) handleGetSave(w http.ResponseWriter, r *http.Request, acct *Acc
 
 func (p *Portal) handlePutSave(w http.ResponseWriter, r *http.Request, acct *Account) {
 	session := r.URL.Query().Get("session")
+	machine := strings.TrimSpace(r.URL.Query().Get("machine"))
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(p.cfg.MaxSaveMB)<<20+1))
 	if err != nil || len(body) == 0 {
 		jsonErr(w, 400, "empty upload")
@@ -867,7 +868,13 @@ func (p *Portal) handlePutSave(w http.ResponseWriter, r *http.Request, acct *Acc
 		log.Printf("save accepted without a live lease: %s (%d bytes) - no other session holds this account",
 			acct.Name, len(body))
 	} else if l.Session != session {
-		jsonErr(w, 409, "this account is in a game on another PC; save NOT uploaded")
+		if machine != "" && l.Machine != "" && strings.EqualFold(l.Machine, machine) {
+			jsonErr(w, 409, "another launcher window on this PC already started a newer session; save NOT uploaded")
+		} else if l.Machine != "" {
+			jsonErr(w, 409, fmt.Sprintf("this account is in a game on another PC (%s) or another launcher window; save NOT uploaded", l.Machine))
+		} else {
+			jsonErr(w, 409, "this account is in a game on another PC or another launcher window; save NOT uploaded")
+		}
 		return
 	}
 	if sha == acct.SaveSHA {

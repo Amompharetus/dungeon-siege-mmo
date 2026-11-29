@@ -164,7 +164,7 @@ func (p *Portal) shardReportLocked(serverID string, fields map[string]string) {
 			acct := p.accounts[strings.ToLower(f[0])]
 			nameB, err1 := hex.DecodeString(f[1])
 			xp, err2 := strconv.ParseInt(f[2], 10, 64)
-			if acct == nil || err1 != nil || err2 != nil || xp < 0 || len(nameB) == 0 || len(nameB) > 64 {
+			if acct == nil || err1 != nil || err2 != nil || xp < 0 || len(nameB) == 0 || len(nameB) > 128 {
 				continue
 			}
 			name := string(nameB)
