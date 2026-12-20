@@ -28,6 +28,7 @@ The following mods are currently delivered to players via the update manifest:
 | **SeeFar ResolutionFix** | `sf_ResolutionFix.dsres` | `Resources/` | Client-Only | Corrects paperdoll positions and interface scaling at high modern resolutions. |
 | **Legends of Aranna World Expansion** | `Z_LoA_Expansion.dsres` | `DSLOA/` | Server & Client | Adds Legends of Aranna regions, shops, quests, lore, and bugfixes to Utraean Peninsula. |
 | **Halloween MMO Package** | `Halloween MMO package.dsres` | `DSLOA/` | Server & Client | Seasonal Halloween event items and textures (enabled during Halloween). |
+| **Christmas MMO Package** | `Christmas MMO package.dsres` | `Resources/` | Server & Client | Seasonal Christmas winter terrain, trees, Santa NPC skin, and snow moods for Utraean Peninsula & LoA (enabled during the holidays). |
 
 ## Ground Tooltip 1.2.0
 
@@ -226,4 +227,17 @@ Seasonal Halloween package, enabled during Halloween.
 | Scope | Server & Client (pumpkin helmet templates, meshes, icons, and Halloween monster textures) |
 
 Contains the pumpkin helmet templates, meshes, and inventory icons for playable races along with Halloween monster textures. The event itself is enabled during Halloween, and the item package stays distributed so Halloween cosmetics continue to display properly outside the event.
+
+## Christmas MMO Package
+
+Seasonal Christmas & winter environmental theme, enabled during the holidays.
+
+| | |
+|---|---|
+| Files | `Christmas MMO package.dsres` (`priority=0x5600`, distributed binary) |
+| Installed to | `Resources/` |
+| Requires | Legends of Aranna 1.50 |
+| Scope | Server & Client (winter terrain/tree textures, non-interactive Christmas tree/lamp/statue overrides, Santa NPC skin for Jeriah, and merged Utraean Peninsula + LoA snow moods) |
+
+Applies snow terrain, winter trees, Christmas trees, snow weather moods across both Utraean Peninsula and the integrated Legends of Aranna regions (preserving all 216 LoA mood definitions from `Z_LoA_Expansion.dsres`), and a Santa Claus outfit for Jeriah. Contains no wearable items, spells, or pcontent changes, so it can be cleanly removed after the holiday season without affecting character saves or shared stashes.
 
