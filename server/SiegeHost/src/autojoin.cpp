@@ -368,17 +368,30 @@ static void ClientJipDiag() {
         eng::InterfaceVisible("character") ? 1 : 0, eng::InterfaceVisible("world_map") ? 1 : 0);
 }
 
+static bool g_connectingDialogLocked = false;
+
+static void SetUiWinVisible(void* win, bool vis) {
+    if (!win || IsBadReadPtr(win, 0x110)) return;
+    bool cur = (*(const char*)((const char*)win + 0x108) != 0);
+    if (cur != vis) {
+        typedef void (__thiscall* SetVisFn)(void*, bool);
+        ((SetVisFn)0x0047B06E)(win, vis);
+    }
+}
+
 static void ClientMenuGuardTick() {
     static bool reachedInternet = false;
     static bool hostHiddenLogged = false;
+    static bool cancelHiddenLogged = false;
     bool inetVis = eng::InterfaceVisible("internet_game_menu");
     bool provVis = eng::InterfaceVisible("multiplayer_provider");
     bool mainVis = eng::InterfaceVisible("main_menu");
+    bool dlgVis  = eng::InterfaceVisible("mp_dialog");
+
     if (inetVis) {
         void* hostBtn = eng::FindWindow("button_host", "internet_game_menu");
         if (hostBtn && !IsBadReadPtr(hostBtn, 0x110) && *(const char*)((const char*)hostBtn + 0x108) != 0) {
-            typedef void (__thiscall* SetVisFn)(void*, bool);
-            ((SetVisFn)0x0047B06E)(hostBtn, false);
+            SetUiWinVisible(hostBtn, false);
             if (!hostHiddenLogged) {
                 hostHiddenLogged = true;
                 Log("ClientHostGuard: hid button_host on internet_game_menu.");
@@ -387,17 +400,36 @@ static void ClientMenuGuardTick() {
         if (!provVis) reachedInternet = true;
     }
     if (eng::InterfaceVisible("lan_game_menu")) {
-        void* lanHostBtn = eng::FindWindow("button_host", "lan_game_menu");
-        if (lanHostBtn && !IsBadReadPtr(lanHostBtn, 0x110) && *(const char*)((const char*)lanHostBtn + 0x108) != 0) {
-            typedef void (__thiscall* SetVisFn)(void*, bool);
-            ((SetVisFn)0x0047B06E)(lanHostBtn, false);
-        }
+        SetUiWinVisible(eng::FindWindow("button_host", "lan_game_menu"), false);
     }
+
+    // While AutoJoin is actively connecting ("Looking for game..." / "Connecting to game..."),
+    // hide the Cancel button on mp_dialog and lock Cancel keys/clicks so the player cannot abort mid-connect.
+    DWORD now = GetTickCount();
+    bool lockCancel = (!g_done && g_lastConnect != 0 && (now - g_lastConnect < 45000) && dlgVis);
+    g_connectingDialogLocked = lockCancel;
+    if (lockCancel) {
+        void* okBtn = eng::FindWindow("mp_dialog_button_ok", "mp_dialog");
+        if (okBtn && !IsBadReadPtr(okBtn, 0x110) && *(const char*)((const char*)okBtn + 0x108) != 0) {
+            SetUiWinVisible(okBtn, false);
+            if (!cancelHiddenLogged) {
+                cancelHiddenLogged = true;
+                Log("ClientHostGuard: hid mp_dialog_button_ok (Cancel) while connecting.");
+            }
+        }
+    } else if (dlgVis && !g_done && g_lastConnect != 0 && (now - g_lastConnect >= 45000)) {
+        SetUiWinVisible(eng::FindWindow("mp_dialog_button_ok", "mp_dialog"), true);
+    }
+
     if (reachedInternet && Cfg().exitAfterGame && !inetVis && (provVis || mainVis)) {
         Log("AutoJoin: player closed internet_game_menu (prov=%d main=%d) — exiting back to launcher.",
             provVis ? 1 : 0, mainVis ? 1 : 0);
         FlushAndExit(0);
     }
+}
+
+bool AutoJoin_IsConnectingDialogLocked() {
+    return g_connectingDialogLocked;
 }
 
 void AutoJoinTick() {
@@ -476,8 +508,12 @@ void AutoJoinTick() {
         Act("internet: set server IP", eng::SetEditText("ip_edit_box", "internet_game_menu", addr.c_str()));
         char what[128];
         sprintf(what, "internet: Connect to %s (attempt %d)", addr.c_str(), g_connectAttempts);
-        Act(what, eng::Press("button_connect", "internet_game_menu"));
         g_lastConnect = now;
+        Act(what, eng::Press("button_connect", "internet_game_menu"));
+        if (eng::InterfaceVisible("mp_dialog")) {
+            SetUiWinVisible(eng::FindWindow("mp_dialog_button_ok", "mp_dialog"), false);
+            g_connectingDialogLocked = true;
+        }
         DumpSessions("after Connect");
         g_waitLogged = false;
         g_nextConnect = now + 50000;

@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.47"
+#define SIEGEHOST_VERSION "1.5.48"
 
 enum class Role { None, Server, Client };
 
@@ -87,6 +87,7 @@ long RemotePlayerCount();
 [[noreturn]] void FlushAndExit(UINT code);
 void AutoHostTick();
 void AutoJoinTick();
+bool AutoJoin_IsConnectingDialogLocked();
 void EndGameSummaryFix_Install();
 void Snapshot(const char* label);
 void JoinGuardServerTick();

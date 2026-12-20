@@ -1169,6 +1169,16 @@ static BOOL WINAPI HookPeekMessageA(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, U
         }
 
         if (remove & PM_REMOVE) {
+            if (g_cfg.role == Role::Client && AutoJoin_IsConnectingDialogLocked()) {
+                if (((msg->message == WM_KEYDOWN || msg->message == WM_KEYUP || msg->message == WM_CHAR) &&
+                     (msg->wParam == VK_ESCAPE || msg->wParam == VK_RETURN)) ||
+                    msg->message == WM_LBUTTONDOWN || msg->message == WM_LBUTTONUP ||
+                    msg->message == WM_LBUTTONDBLCLK || msg->message == WM_RBUTTONDOWN || msg->message == WM_RBUTTONUP) {
+                    msg->message = WM_NULL;
+                    msg->wParam = 0;
+                    msg->lParam = 0;
+                }
+            }
             Gamepad_FilterMessage(msg);
             if (CharacterAbilities_FilterMouse(msg)) {
                 // Click handled by Character Abilities
