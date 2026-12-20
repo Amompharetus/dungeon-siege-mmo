@@ -299,6 +299,26 @@ static void StagingImportDisableInstall() {
 }
 
 // ----------------------------------------------------------------------------------------------
+// Client mode: disable local "Host Game" notify handlers (internet_host & multiplayer_host_game)
+// so a player who cancels the connecting popup can never accidentally host a local single-PC game.
+// ----------------------------------------------------------------------------------------------
+static void ClientHostDisableInstall() {
+    struct Site { DWORD va; const char* name; BYTE expect[6]; BYTE patch[6]; };
+    static const Site kSites[] = {
+        { 0x00480812, "internet_host",         {0x0F, 0x85, 0x97, 0x00, 0x00, 0x00}, {0x90, 0xE9, 0x97, 0x00, 0x00, 0x00} },
+        { 0x00480CCE, "multiplayer_host_game", {0x0F, 0x85, 0x1F, 0x04, 0x00, 0x00}, {0x90, 0xE9, 0x1F, 0x04, 0x00, 0x00} },
+    };
+    for (const auto& s : kSites) {
+        if (memcmp((const void*)s.va, s.expect, 6) == 0) {
+            WriteCode(s.va, s.patch, 6);
+            Log("ClientHostGuard: disabled %s notify at 0x%08lX.", s.name, s.va);
+        } else {
+            Log("ClientHostGuard: unexpected bytes for %s at 0x%08lX, patch skipped.", s.name, s.va);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------
 // DirectPlay 8 instrumentation (IAT hook on ole32!CoCreateInstance -> vtable hooks)
 // ----------------------------------------------------------------------------------------------
 static const GUID CLSID_DP8Server = {0xDA825E1B, 0x6830, 0x43D7, {0x83, 0x5D, 0x0B, 0x5A, 0xD8, 0x29, 0x56, 0xA2}};
@@ -1447,6 +1467,7 @@ static void Startup() {
     SharedStash_Init();
     if (g_cfg.role != Role::Server) { Gamepad_Init(); HostHide_ClientInstall(); EndGameSummaryFix_Install(); }
     StagingImportDisableInstall();
+    if (g_cfg.role == Role::Client) ClientHostDisableInstall();
     if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); }
     else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
     if (g_cfg.role == Role::Client) { ChatFixInstall(); PartyPanelInstall(); PortraitFixInstall(); if (g_cfg.showOtherPlayers) PanelHostFilterInstall(); PortraitDiagInstall(); ChatDiagInstall(); AreaScaleClientDiagInstall(); }

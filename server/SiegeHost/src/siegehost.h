@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.46"
+#define SIEGEHOST_VERSION "1.5.47"
 
 enum class Role { None, Server, Client };
 

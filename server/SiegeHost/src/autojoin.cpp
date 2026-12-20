@@ -1,5 +1,5 @@
 // autojoin.cpp — client side: walks Main menu -> Multiplayer -> Internet -> Connect(<server IP>) automatically.
-// The player still picks/creates their character in the staging screen.
+// The player still picks/creates their character in the staging screen. See 03-analysis/RE-02-ui-automation.md.
 #include "siegehost.h"
 #include "engine.h"
 #include <cstring>
@@ -368,10 +368,43 @@ static void ClientJipDiag() {
         eng::InterfaceVisible("character") ? 1 : 0, eng::InterfaceVisible("world_map") ? 1 : 0);
 }
 
+static void ClientMenuGuardTick() {
+    static bool reachedInternet = false;
+    static bool hostHiddenLogged = false;
+    bool inetVis = eng::InterfaceVisible("internet_game_menu");
+    bool provVis = eng::InterfaceVisible("multiplayer_provider");
+    bool mainVis = eng::InterfaceVisible("main_menu");
+    if (inetVis) {
+        void* hostBtn = eng::FindWindow("button_host", "internet_game_menu");
+        if (hostBtn && !IsBadReadPtr(hostBtn, 0x110) && *(const char*)((const char*)hostBtn + 0x108) != 0) {
+            typedef void (__thiscall* SetVisFn)(void*, bool);
+            ((SetVisFn)0x0047B06E)(hostBtn, false);
+            if (!hostHiddenLogged) {
+                hostHiddenLogged = true;
+                Log("ClientHostGuard: hid button_host on internet_game_menu.");
+            }
+        }
+        if (!provVis) reachedInternet = true;
+    }
+    if (eng::InterfaceVisible("lan_game_menu")) {
+        void* lanHostBtn = eng::FindWindow("button_host", "lan_game_menu");
+        if (lanHostBtn && !IsBadReadPtr(lanHostBtn, 0x110) && *(const char*)((const char*)lanHostBtn + 0x108) != 0) {
+            typedef void (__thiscall* SetVisFn)(void*, bool);
+            ((SetVisFn)0x0047B06E)(lanHostBtn, false);
+        }
+    }
+    if (reachedInternet && Cfg().exitAfterGame && !inetVis && (provVis || mainVis)) {
+        Log("AutoJoin: player closed internet_game_menu (prov=%d main=%d) — exiting back to launcher.",
+            provVis ? 1 : 0, mainVis ? 1 : 0);
+        FlushAndExit(0);
+    }
+}
+
 void AutoJoinTick() {
     const Config& c = Cfg();
     NR_Tick();
     ClientJipDiag();
+    ClientMenuGuardTick();
     if (g_done) ExitAfterGameTick();
     if (g_done) {
         char e[4];
