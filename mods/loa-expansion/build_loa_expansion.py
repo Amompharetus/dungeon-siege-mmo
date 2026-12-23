@@ -23,7 +23,7 @@ from loa_remapper import REGION_REMAP, generate_remapped_files
 from loa_templates import generate_template_files
 from tank_io import LazyTank, build_tank_with_priority
 
-DEFAULT_GAME_DIR = os.environ.get("DSLOA_GAME_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+DEFAULT_GAME_DIR = os.environ.get("DSLOA_GAME_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "09-lab", "loa-test", "server-game")))
 DEFAULT_OUT_PATH = os.environ.get("DSLOA_MOD_OUT", os.path.abspath(os.path.join(os.path.dirname(__file__), "dist", "Z_LoA_Expansion.dsres")))
 
 # LOA region -> unique 4-digit world_locations IDs (1501..1509; excludes annex)
@@ -1762,6 +1762,22 @@ def build_monster_types(exp_res: LazyTank) -> bytes:
     return txt.replace("\n", "\r\n").encode("latin1")
 
 
+def build_dsx_amr_boot(exp_res: LazyTank) -> bytes:
+    """Fix retail LoA typo on Transcendant Boots (bo_bo_sc_f_g_c_avg_alloy2_dsx):
+    defense = 559 -> 59 (matches Strength 67 boot curve and restores pcontent drops)."""
+    txt = exp_res.get("world/contentdb/templates/regular/interactive/dsx_amr_boot.gas").decode("latin1")
+    anchor = "[t:template,n:bo_bo_sc_f_g_c_avg_alloy2_dsx]"
+    idx = txt.find(anchor)
+    if idx == -1:
+        raise RuntimeError("dsx_amr_boot.gas: failed to locate bo_bo_sc_f_g_c_avg_alloy2_dsx")
+    end = txt.find("[t:template,", idx + len(anchor))
+    blk = txt[idx : end if end != -1 else len(txt)]
+    new_blk, n = re.subn(r"(\bf\s+defense\s*=\s*)559(\s*;)", r"\g<1>59\g<2>", blk, count=1)
+    if n != 1:
+        raise RuntimeError("dsx_amr_boot.gas: failed to patch defense = 559 -> 59")
+    return (txt[:idx] + new_blk + (txt[end:] if end != -1 else "")).encode("latin1")
+
+
 def build_dsx_spl_spell(buffed_res: LazyTank | None, exp_res: LazyTank) -> bytes:
     """Patch spell_zorkons_bonecrusher in dsx_spl_spell.gas (preserving Buffed Spells.dsres).
 
@@ -2318,6 +2334,7 @@ def build_expansion_tank(game_dir: str, out_path: str) -> Tuple[int, int]:
         files["world/contentdb/components/spells/spell_zorkons.skrit"] = build_spell_zorkons_skrit(exp_res)
         files["world/contentdb/components/spells/spell_purity.skrit"] = build_spell_purity_skrit(exp_res)
         files["world/contentdb/templates/regular/interactive/dsx_spl_spell.gas"] = build_dsx_spl_spell(buffed_res, exp_res)
+        files["world/contentdb/templates/regular/interactive/dsx_amr_boot.gas"] = build_dsx_amr_boot(exp_res)
         siege_bytes, siege_count = build_siege_nodes(reg_files, terrain_res, exp_res)
         files["world/global/siege_nodes/loa_expansion/loa_expansion_nodes.gas"] = siege_bytes
 
