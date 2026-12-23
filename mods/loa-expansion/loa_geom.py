@@ -398,6 +398,31 @@ def build_lnc(entries: dict[int, dict[str, Any]]) -> bytes:
     return bytes(out)
 
 
+def remap_lnc_north_hotpoint(data: bytes, old_id: int = 0x00000001, new_id: int = 0x6F6A5001) -> bytes:
+    """Remap per-node directional hotpoint IDs in a compiled siege_nodes.lnc buffer."""
+    entries = parse_lnc(data)
+    changed = False
+    for e in entries.values():
+        rem = e["rem"]
+        if len(rem) < 4:
+            continue
+        nhp = struct.unpack_from("<I", rem, 0)[0]
+        if nhp == 0 or len(rem) < 4 + nhp * 16:
+            continue
+        buf = bytearray(rem)
+        node_changed = False
+        for i in range(nhp):
+            off = 4 + i * 16
+            hid = struct.unpack_from("<I", buf, off)[0]
+            if hid == old_id:
+                struct.pack_into("<I", buf, off, new_id)
+                node_changed = True
+        if node_changed:
+            e["rem"] = bytes(buf)
+            changed = True
+    return build_lnc(entries) if changed else data
+
+
 def compute_leaf_pairs(
     Ru: np.ndarray,
     tu: np.ndarray,

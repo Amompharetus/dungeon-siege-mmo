@@ -401,9 +401,8 @@ def build_mood_manager(exp_res: LazyTank) -> bytes:
     new_fn = (
         "bool RandomizeWeather$( Goid target$ )\r\n"
         "{\r\n"
-        "\tif ( !target$.IsValid() || !target$.Go.HasPlacement() ) { return false; }\r\n"
-        "\tstring regionName$ = WorldMap.GetRegionNameForNode( target$.Go.Placement.Position.Node );\r\n"
-        "\tif ( !StringTool.SameNoCase( regionName$, \"a9_r1_mesa\" ) ) { return false; }\r\n"
+        "\tif ( !target$.IsValid ) { return false; }\r\n"
+        "\tif ( !StringTool.SameNoCase( Mood.GetGoRequestedMood( target$ ), \"a9_random_weather\" ) ) { return false; }\r\n"
         "\treturn !Victory.IsQuestCompleted( \"a1_staff\", target$ );\r\n"
         "}"
     )
@@ -450,6 +449,13 @@ def build_mood_manager(exp_res: LazyTank) -> bytes:
     if old_tick not in txt:
         raise RuntimeError("dsx_mood_manager.skrit: failed to locate weather tick anchor")
     txt = txt.replace(old_tick, new_tick, 1)
+
+    # Ensure fog color randomizes on each 5s Area 9 weather pulse instead of waiting for TimeOfDay hour change
+    old_a9_pulse = "\t\t// reset the time\r\n\t\tTime$ = 0.0;"
+    new_a9_pulse = "\t\t// reset the time and force fog color refresh on each Area 9 pulse\r\n\t\tTime$ = 0.0;\r\n\t\tLastHour$ = -1;"
+    if old_a9_pulse not in txt:
+        raise RuntimeError("dsx_mood_manager.skrit: failed to locate Area 9 pulse anchor")
+    txt = txt.replace(old_a9_pulse, new_a9_pulse, 1)
 
     return txt.encode("latin1")
 
@@ -2307,6 +2313,17 @@ def build_expansion_tank(game_dir: str, out_path: str) -> Tuple[int, int]:
 
         # 2. Remapped 10 LoA regions + patched oasis (424 files)
         reg_files = generate_remapped_files(game_dir)
+        # Remap north hotpoint ID 0x00000001 (Expansion.dsmap) -> 0x6F6A5001 (MpWorld.dsmap)
+        # in all region siege_nodes.lnc and editor/hotpoints.gas so the compass works in LoA
+        # and on the custom Grescal/oasis teleporter nodes.
+        from loa_geom import remap_lnc_north_hotpoint
+        for rk in list(reg_files.keys()):
+            if rk.endswith("/terrain_nodes/siege_nodes.lnc"):
+                reg_files[rk] = remap_lnc_north_hotpoint(reg_files[rk], 0x00000001, 0x6F6A5001)
+            elif rk.endswith("/editor/hotpoints.gas"):
+                htxt = reg_files[rk].decode("latin1")
+                htxt = htxt.replace("n:0x00000001", "n:0x6f6a5001").replace("0x00000001", "0x6F6A5001")
+                reg_files[rk] = htxt.encode("latin1")
         for path in reg_files:
             if path in files:
                 raise RuntimeError(f"Duplicate output path between templates and regions: {path}")

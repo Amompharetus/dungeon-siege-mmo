@@ -55,6 +55,32 @@ static void* __fastcall UnwrapTooltipOwner(void* parent) {
         });
 }
 
+extern "C" void* __cdecl TooltipFix_UnwrapFormulaOwner(void* cur) {
+    for (int hop = 0; hop < 8 && cur != nullptr; ++hop) {
+        if (!Readable(cur, kGoParentOffset + sizeof(void*))) break;
+        if (*(void* const*)cur != nullptr) break;  // already has GoActor
+        cur = *(void* const*)((const char*)cur + kGoParentOffset);
+    }
+    return cur;
+}
+
+extern "C" void TooltipFix_UnwrapFormulaEsi();
+__asm__(
+    ".globl _TooltipFix_UnwrapFormulaEsi\n"
+    "_TooltipFix_UnwrapFormulaEsi:\n"
+    "  push %eax\n"
+    "  push %ecx\n"
+    "  push %edx\n"
+    "  push %esi\n"
+    "  call _TooltipFix_UnwrapFormulaOwner\n"
+    "  add $4, %esp\n"
+    "  mov %eax, %esi\n"
+    "  pop %edx\n"
+    "  pop %ecx\n"
+    "  pop %eax\n"
+    "  ret\n"
+);
+
 }  // namespace
 
 void TooltipFixInstall() {
@@ -101,4 +127,30 @@ void TooltipFixInstall() {
     FlushInstructionCache(GetCurrentProcess(), dst, kPatchLen);
 
     Log("TooltipFix: installed at 0x%08lX (spellbooks inside backpacks now resolve hero owner for spell tooltips).", kPatchVa);
+
+    // FormulaHelper::EvaluateFormula (0x0061B68E) resolves #magic / #cmagic / #nmagic from
+    // spell->GetParent(), unwrapping only ONCE when GoActor is NULL (stopping on the backpack
+    // and evaluating #magic = 0, e.g. Incinerate showing "2-3"). Patch all 3 sites to walk the
+    // full container chain up to the hero Go*.
+    static const DWORD kFormulaSites[3] = { 0x0061BC61, 0x0061BCB5, 0x0061BD07 };
+    static const BYTE kFormulaExpect[7] = { 0x39, 0x1E, 0x75, 0x03, 0x8B, 0x76, 0x6C };
+    int formulaPatched = 0;
+    for (DWORD va : kFormulaSites) {
+        BYTE* p = (BYTE*)va;
+        if (!Readable(p, sizeof(kFormulaExpect)) || memcmp(p, kFormulaExpect, sizeof(kFormulaExpect)) != 0) {
+            Log("TooltipFix: FormulaHelper byte verify failed at 0x%08lX; skipping.", va);
+            continue;
+        }
+        BYTE fp[7] = { 0xE8, 0, 0, 0, 0, 0x90, 0x90 };
+        int32_t rel = (int32_t)((DWORD)(void*)&TooltipFix_UnwrapFormulaEsi - (va + 5));
+        memcpy(fp + 1, &rel, 4);
+        DWORD oldP = 0;
+        if (VirtualProtect(p, sizeof(fp), PAGE_EXECUTE_READWRITE, &oldP)) {
+            memcpy(p, fp, sizeof(fp));
+            VirtualProtect(p, sizeof(fp), oldP, &oldP);
+            FlushInstructionCache(GetCurrentProcess(), p, sizeof(fp));
+            ++formulaPatched;
+        }
+    }
+    Log("TooltipFix: patched %d/3 FormulaHelper #magic unwrap sites (backpack spellbook damage now scales with hero magic).", formulaPatched);
 }
