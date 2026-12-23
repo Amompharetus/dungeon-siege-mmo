@@ -239,5 +239,5 @@ Seasonal Christmas & winter environmental theme, enabled during the holidays.
 | Requires | Legends of Aranna 1.50 |
 | Scope | Server & Client (winter terrain/tree textures, non-interactive Christmas tree/lamp/statue overrides, Santa NPC skin for Jeriah, and merged Utraean Peninsula + LoA snow moods) |
 
-Applies snow terrain, winter trees, Christmas trees, snow weather moods across both Utraean Peninsula and the integrated Legends of Aranna regions (preserving all 216 LoA mood definitions from `Z_LoA_Expansion.dsres`), and a Santa Claus outfit for Jeriah. Contains no wearable items, spells, or pcontent changes, so it can be cleanly removed after the holiday season without affecting character saves or shared stashes.
+Applies snow terrain, winter trees, Christmas trees, snow weather moods across Utraean Peninsula and outdoor Legends of Aranna regions (preserving all 216 LoA mood definitions from `Z_LoA_Expansion.dsres`, keeping stock `a8_*`/`a9_*` Stronghold & Great Clock interior/courtyard moods), and a Santa Claus outfit for Jeriah. Contains no wearable items, spells, or pcontent changes, so it can be cleanly removed after the holiday season without affecting character saves or shared stashes.
 
