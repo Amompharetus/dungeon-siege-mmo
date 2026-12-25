@@ -11224,12 +11224,12 @@ select.wiki-select::picker-icon {
 
         const dropsHtml = (m.drops && m.drops.length)
             ? `<div class="monster-modal-section"><div class="monster-modal-sec-title">PContent Loot Table</div>`
-              + `<div class="monster-drops-scroll"><table class="monster-drops-table"><thead><tr><th>Chance</th><th>Type</th><th>Power</th><th>Query</th></tr></thead><tbody>`
+              + `<div class="monster-drops-scroll"><table class="monster-drops-table"><thead><tr><th>Chance</th><th>Rolls</th><th>Type</th><th>Power</th><th>Query</th></tr></thead><tbody>`
               + m.drops.map(d => {
                     const isUniq = (d.raw || "").includes("-unique");
                     const isRare = (d.raw || "").includes("-rare");
                     const tag = isUniq ? ' <span class="monster-badge monster-badge-loa">Unique</span>' : (isRare ? ' <span class="monster-badge monster-badge-boss">Rare</span>' : '');
-                    return `<tr><td>${escapeHTML(d.chance || '-')}</td><td>${escapeHTML(d.type || '-')}${tag}</td><td><strong>${escapeHTML(d.power || '-')}</strong></td><td class="monster-drop-raw">${escapeHTML(d.raw || '')}</td></tr>`;
+                    return `<tr><td>${escapeHTML(d.chance || '-')}</td><td>${escapeHTML(d.qty || '-')}</td><td>${escapeHTML(d.type || '-')}${tag}</td><td><strong>${escapeHTML(d.power || '-')}</strong></td><td class="monster-drop-raw">${escapeHTML(d.raw || '')}</td></tr>`;
                 }).join("")
               + `</tbody></table></div></div>`
             : `<div class="monster-modal-section"><div class="monster-modal-sec-title">PContent Loot Table</div><div style="color:#8b949e;font-size:12.5px;">No pcontent loot table defined on this monster.</div></div>`;
