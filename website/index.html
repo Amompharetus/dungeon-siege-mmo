@@ -2808,6 +2808,399 @@
             border: 1px solid rgba(229, 184, 92, 0.35);
         }
 
+        /* WIKI MONSTERS / BESTIARY */
+        .monster-filter-row {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            align-items: center;
+        }
+
+        .monster-select {
+            width: 100%;
+            min-width: 0;
+            background: rgba(10, 12, 16, 0.88);
+            border: 1px solid rgba(212, 175, 55, 0.25);
+            border-radius: 6px;
+            color: #e6edf3;
+            font-size: 13px;
+            padding: 9px 32px 9px 12px;
+            outline: none;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e5b85c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 11px center;
+            background-size: 12px 12px;
+            cursor: pointer;
+            transition: border-color 0.2s ease;
+        }
+
+        .monster-select:focus {
+            border-color: var(--ds-gold);
+        }
+
+        .monster-content-wrap {
+            padding: 20px 24px 24px;
+        }
+
+        .monster-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+            gap: 16px;
+        }
+
+        .monster-card {
+            background: linear-gradient(180deg, rgba(22, 26, 34, 0.92), rgba(14, 17, 23, 0.95));
+            border: 1px solid rgba(212, 175, 55, 0.22);
+            border-radius: 8px;
+            padding: 15px 16px;
+            cursor: pointer;
+            transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .monster-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(229, 184, 92, 0.65);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        .monster-card.is-boss {
+            border-color: rgba(239, 68, 68, 0.42);
+            background: linear-gradient(180deg, rgba(36, 20, 24, 0.92), rgba(16, 15, 20, 0.96));
+        }
+
+        .monster-card.is-boss:hover {
+            border-color: rgba(248, 113, 113, 0.8);
+        }
+
+        .monster-card-header {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .monster-name {
+            font-family: 'Cinzel', serif;
+            font-size: 15.5px;
+            font-weight: 700;
+            color: #f3d27a;
+            line-height: 1.25;
+        }
+
+        .monster-card.is-boss .monster-name {
+            color: #fca5a5;
+        }
+
+        .monster-badges {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .monster-badge {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 3px;
+            white-space: nowrap;
+        }
+
+        .monster-badge-boss {
+            background: rgba(239, 68, 68, 0.22);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.5);
+        }
+
+        .monster-badge-loa {
+            background: rgba(168, 85, 247, 0.2);
+            color: #d8b4fe;
+            border: 1px solid rgba(192, 132, 252, 0.45);
+        }
+
+        .monster-badge-style {
+            background: rgba(148, 163, 184, 0.14);
+            color: #cbd5e1;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+        }
+
+        .monster-stats-box {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            background: rgba(8, 10, 14, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 6px;
+            padding: 9px 10px;
+        }
+
+        .monster-stats-row {
+            display: grid;
+            gap: 8px;
+        }
+
+        .monster-stats-row-3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            padding-bottom: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .monster-stats-row-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .monster-stat-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .monster-stat-lbl {
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #8b949e;
+        }
+
+        .monster-stat-val {
+            font-size: 13px;
+            font-weight: 700;
+            color: #e6edf3;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .monster-stat-val.xp-val { color: #fcd34d; }
+        .monster-stat-val.hp-val { color: #f87171; }
+        .monster-stat-val.def-val { color: #93c5fd; }
+        .monster-stat-val.pc-val { color: #6ee7b7; }
+
+        .monster-regions-line {
+            font-size: 12px;
+            color: #9ca3af;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: auto;
+        }
+
+        .monster-drops-scroll {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* MONSTER DETAIL MODAL */
+        .monster-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 6, 10, 0.82);
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+
+        .monster-modal-backdrop.open {
+            display: flex;
+        }
+
+        .monster-modal {
+            width: 100%;
+            max-width: 640px;
+            max-height: 88vh;
+            overflow-y: auto;
+            background: linear-gradient(180deg, #161a22, #0e1117);
+            border: 1px solid rgba(212, 175, 55, 0.45);
+            border-radius: 10px;
+            padding: 22px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+            position: relative;
+        }
+
+        .monster-modal-close {
+            position: absolute;
+            top: 14px;
+            right: 16px;
+            background: transparent;
+            border: none;
+            color: #9ca3af;
+            font-size: 24px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .monster-modal-close:hover {
+            color: #fff;
+        }
+
+        .monster-modal-title {
+            font-family: 'Cinzel', serif;
+            font-size: 21px;
+            font-weight: 700;
+            color: var(--ds-gold);
+            margin-bottom: 6px;
+            padding-right: 28px;
+        }
+
+        .monster-modal-sub {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 16px;
+        }
+
+        .monster-modal-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .monster-modal-stat {
+            background: rgba(8, 10, 14, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 10px 12px;
+        }
+
+        .monster-modal-stat-k {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #8b949e;
+            margin-bottom: 3px;
+        }
+
+        .monster-modal-stat-v {
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .monster-modal-section {
+            margin-top: 14px;
+        }
+
+        .monster-modal-sec-title {
+            font-family: 'Cinzel', serif;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--ds-gold);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 8px;
+        }
+
+        .monster-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .monster-chip {
+            font-size: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            padding: 4px 8px;
+            color: #d1d5db;
+        }
+
+        .monster-drops-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+            background: rgba(8, 10, 14, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .monster-drops-table th,
+        .monster-drops-table td {
+            padding: 7px 10px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .monster-drops-table th {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #8b949e;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .monster-drop-raw {
+            font-family: monospace;
+            font-size: 11px;
+            color: #9ca3af;
+        }
+
+        .monster-tpl-box {
+            margin-top: 16px;
+            padding: 10px 12px;
+            border: 1px dashed rgba(212, 175, 55, 0.35);
+            border-radius: 6px;
+            background: rgba(8, 10, 14, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-family: monospace;
+            font-size: 12.5px;
+            color: #d1d5db;
+        }
+
+        @media (max-width: 900px) {
+            .monster-filter-row {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 640px) {
+            .monster-content-wrap {
+                padding: 14px;
+            }
+            .monster-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+            .monster-select {
+                font-size: 14px;
+            }
+            #monster-search-input {
+                font-size: 16px;
+            }
+            .monster-modal {
+                padding: 16px;
+                max-height: 90vh;
+            }
+            .monster-modal-title {
+                font-size: 18px;
+            }
+            .monster-modal-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .monster-tpl-box {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+
         .wiki-section-tagline {
             font-size: 12.5px;
             color: var(--ds-gray);
@@ -6897,6 +7290,10 @@ select.wiki-select::picker-icon {
                                 <img src="/static/wiki_icons/gui/wiki_tab_items.png?v=2" class="wiki-tab-icon" alt="Items">
                                 <span class="wiki-tab-title">Items</span>
                             </button>
+                            <button class="wiki-section-tab" id="wiki-tab-monsters" onclick="switchWikiSection('monsters')">
+                                <img src="/static/wiki_icons/b_gui_ig_i_it_skull-01.png" class="wiki-tab-icon" alt="Monsters">
+                                <span class="wiki-tab-title">Monsters</span>
+                            </button>
                             <button class="wiki-section-tab" id="wiki-tab-abilities" onclick="switchWikiSection('abilities')">
                                 <img src="/static/wiki_icons/gui/wiki_tab_abilities.png?v=3" class="wiki-tab-icon" alt="Character Abilities">
                                 <span class="wiki-tab-title">Character Abilities</span>
@@ -7058,6 +7455,66 @@ select.wiki-select::picker-icon {
                         <button class="wiki-page-btn" id="wiki-btn-next">Next &raquo;</button>
                     </div>
                     </div><!-- /#wiki-items-section -->
+
+                    <!-- WIKI SUBVIEW: MONSTERS BESTIARY -->
+                    <div id="wiki-monsters-section" class="wiki-subview" style="display: none;">
+                        <div class="wiki-toolbar">
+                            <div class="wiki-search-row">
+                                <div class="wiki-search-box">
+                                    <svg class="wiki-search-icon" viewBox="0 0 24 24">
+                                        <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                                    </svg>
+                                    <input type="text" id="monster-search-input" class="wiki-search-input" placeholder="Search monsters..." oninput="onMonsterFilterChange()">
+                                </div>
+                            </div>
+                            <div class="monster-filter-row">
+                                <select id="monster-filter-world" class="monster-select" onchange="onMonsterFilterChange()">
+                                    <option value="all">All Areas</option>
+                                    <option value="Utraean Peninsula">Utraean Peninsula</option>
+                                    <option value="Legends of Aranna">Legends of Aranna</option>
+                                </select>
+                                <select id="monster-filter-boss" class="monster-select" onchange="onMonsterFilterChange()">
+                                    <option value="all">All Monsters</option>
+                                    <option value="boss">Bosses &amp; Mini-Bosses</option>
+                                    <option value="regular">Regular Monsters</option>
+                                </select>
+                                <select id="monster-filter-style" class="monster-select" onchange="onMonsterFilterChange()">
+                                    <option value="all">All Combat Styles</option>
+                                    <option value="Melee">Melee</option>
+                                    <option value="Ranged">Ranged</option>
+                                    <option value="Nature Magic">Nature Magic</option>
+                                    <option value="Combat Magic">Combat Magic</option>
+                                </select>
+                                <select id="monster-sort" class="monster-select" onchange="onMonsterFilterChange()">
+                                    <option value="xp_desc">Sort: Highest XP</option>
+                                    <option value="xp_asc">Sort: Lowest XP</option>
+                                    <option value="hp_desc">Sort: Highest HP</option>
+                                    <option value="def_desc">Sort: Highest Defense</option>
+                                    <option value="dmg_desc">Sort: Highest Damage</option>
+                                    <option value="pc_desc">Sort: Highest PContent</option>
+                                    <option value="name_asc">Sort: Name (A-Z)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="monster-content-wrap">
+                            <div id="monster-loading" class="wiki-loading-state" style="display: none;">
+                                <div class="gm-chat-spinner"></div>
+                                <span>Loading bestiary...</span>
+                            </div>
+                            <div id="monster-empty" class="gm-chat-empty" style="display: none;">No monsters match your search or filters.</div>
+                            <div id="monster-grid" class="monster-grid"></div>
+                            <div id="monster-pagination" class="wiki-pagination-bar" style="display: none; margin-top: 18px;"></div>
+                        </div>
+                    </div><!-- /#wiki-monsters-section -->
+
+                    <!-- MONSTER DETAIL MODAL -->
+                    <div id="monster-modal-backdrop" class="monster-modal-backdrop" onclick="if (event.target === this) closeMonsterModal()">
+                        <div class="monster-modal" role="dialog" aria-modal="true">
+                            <button class="monster-modal-close" type="button" onclick="closeMonsterModal()">&times;</button>
+                            <div id="monster-modal-body"></div>
+                        </div>
+                    </div>
 
                     <!-- WIKI SUBVIEW: CHARACTER ABILITIES -->
                     <div id="wiki-abilities-section" class="wiki-subview" style="display: none;">
@@ -10546,31 +11003,260 @@ select.wiki-select::picker-icon {
     });
 
     // ---- WIKI SECTION SWITCHING & ABILITIES SIMULATOR ----
+    let wikiMonsters = [];
+    let wikiMonstersLoaded = false;
+    let wikiMonstersLoading = false;
+    let monsterPage = 1;
+    const MONSTERS_PER_PAGE = 36;
+
     function switchWikiSection(section) {
         currentWikiSection = section;
         const tabItems = document.getElementById("wiki-tab-items");
+        const tabMonsters = document.getElementById("wiki-tab-monsters");
         const tabAbilities = document.getElementById("wiki-tab-abilities");
         const secItems = document.getElementById("wiki-items-section");
+        const secMonsters = document.getElementById("wiki-monsters-section");
         const secAbilities = document.getElementById("wiki-abilities-section");
         const headerTitle = document.getElementById("wiki-header-title");
         const headerCount = document.getElementById("wiki-header-count-box");
 
+        if (tabItems) tabItems.classList.toggle("active", section === "items");
+        if (tabMonsters) tabMonsters.classList.toggle("active", section === "monsters");
+        if (tabAbilities) tabAbilities.classList.toggle("active", section === "abilities");
+        if (secItems) secItems.style.display = section === "items" ? "block" : "none";
+        if (secMonsters) secMonsters.style.display = section === "monsters" ? "block" : "none";
+        if (secAbilities) secAbilities.style.display = section === "abilities" ? "block" : "none";
+
         if (section === "abilities") {
-            if (tabItems) tabItems.classList.remove("active");
-            if (tabAbilities) tabAbilities.classList.add("active");
-            if (secItems) secItems.style.display = "none";
-            if (secAbilities) secAbilities.style.display = "block";
             if (headerTitle) headerTitle.innerText = "Wiki \u00b7 Character Abilities";
             if (headerCount) headerCount.innerHTML = 'Abilities: <span class="count-highlight">4</span>';
             setAbilityLevel(30);
+        } else if (section === "monsters") {
+            if (headerTitle) headerTitle.innerText = "Wiki \u00b7 Monsters";
+            if (headerCount) headerCount.innerHTML = 'Monsters: <span class="count-highlight" id="wiki-monster-count-total">' + (wikiMonstersLoaded ? wikiMonsters.length.toLocaleString() : '0') + '</span>';
+            if (!wikiMonstersLoaded && !wikiMonstersLoading) {
+                fetchWikiMonsters();
+            } else if (wikiMonstersLoaded) {
+                renderMonsters();
+            }
         } else {
-            if (tabItems) tabItems.classList.add("active");
-            if (tabAbilities) tabAbilities.classList.remove("active");
-            if (secItems) secItems.style.display = "block";
-            if (secAbilities) secAbilities.style.display = "none";
             if (headerTitle) headerTitle.innerText = "Wiki \u00b7 Items";
             if (headerCount) headerCount.innerHTML = 'Items: <span class="count-highlight" id="wiki-count-total">' + (wikiItems ? wikiItems.length.toLocaleString() : '0') + '</span>';
         }
+    }
+
+    async function fetchWikiMonsters() {
+        wikiMonstersLoading = true;
+        const loadingEl = document.getElementById("monster-loading");
+        const gridEl = document.getElementById("monster-grid");
+        const emptyEl = document.getElementById("monster-empty");
+        if (loadingEl) loadingEl.style.display = "flex";
+        if (gridEl) gridEl.innerHTML = "";
+        if (emptyEl) emptyEl.style.display = "none";
+
+        try {
+            const res = await fetch("/api/wiki/monsters", { cache: "no-store" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            wikiMonsters = Array.isArray(data) ? data : [];
+            wikiMonstersLoaded = true;
+            const cntEl = document.getElementById("wiki-monster-count-total");
+            if (cntEl) cntEl.innerText = wikiMonsters.length.toLocaleString();
+            const searchEl = document.getElementById("monster-search-input");
+            if (searchEl) searchEl.placeholder = `Search ${wikiMonsters.length.toLocaleString()} monsters...`;
+            renderMonsters();
+        } catch (err) {
+            if (emptyEl) {
+                emptyEl.textContent = "Failed to load bestiary: " + (err.message || err);
+                emptyEl.style.display = "block";
+            }
+        } finally {
+            wikiMonstersLoading = false;
+            if (loadingEl) loadingEl.style.display = "none";
+        }
+    }
+
+    function onMonsterFilterChange() {
+        monsterPage = 1;
+        renderMonsters();
+    }
+
+    function getFilteredMonsters() {
+        const q = ((document.getElementById("monster-search-input") || {}).value || "").trim().toLowerCase();
+        const worldF = (document.getElementById("monster-filter-world") || {}).value || "all";
+        const bossF = (document.getElementById("monster-filter-boss") || {}).value || "all";
+        const styleF = (document.getElementById("monster-filter-style") || {}).value || "all";
+        const sortF = (document.getElementById("monster-sort") || {}).value || "xp_desc";
+
+        let list = wikiMonsters.filter(m => {
+            if (worldF !== "all" && m.world !== worldF && m.world !== "Both") return false;
+            if (bossF === "boss" && !m.is_boss) return false;
+            if (bossF === "regular" && m.is_boss) return false;
+            if (styleF !== "all" && m.attack_type !== styleF) return false;
+            if (q) {
+                const hay = (m.name + " " + m.template + " " + (m.regions || []).join(" ")).toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        list.sort((a, b) => {
+            switch (sortF) {
+                case "xp_asc":   return (a.xp - b.xp) || (a.hp - b.hp);
+                case "hp_desc":  return (b.hp - a.hp) || (b.xp - a.xp);
+                case "def_desc": return (b.defense - a.defense) || (b.xp - a.xp);
+                case "dmg_desc": return (b.damage_max - a.damage_max) || (b.xp - a.xp);
+                case "pc_desc":  return ((b.pcontent_max || -1) - (a.pcontent_max || -1)) || (b.xp - a.xp);
+                case "name_asc": return a.name.localeCompare(b.name);
+                default:         return (b.xp - a.xp) || (b.hp - a.hp);
+            }
+        });
+        return list;
+    }
+
+    function renderMonsters() {
+        const gridEl = document.getElementById("monster-grid");
+        const emptyEl = document.getElementById("monster-empty");
+        const pagEl = document.getElementById("monster-pagination");
+        const cntEl = document.getElementById("wiki-monster-count-total");
+        if (!gridEl) return;
+
+        const filtered = getFilteredMonsters();
+        if (cntEl) cntEl.innerText = filtered.length.toLocaleString();
+
+        if (filtered.length === 0) {
+            gridEl.innerHTML = "";
+            if (emptyEl) {
+                emptyEl.textContent = "No monsters match your search or filters.";
+                emptyEl.style.display = "block";
+            }
+            if (pagEl) pagEl.style.display = "none";
+            return;
+        }
+        if (emptyEl) emptyEl.style.display = "none";
+
+        const totalPages = Math.max(1, Math.ceil(filtered.length / MONSTERS_PER_PAGE));
+        if (monsterPage > totalPages) monsterPage = totalPages;
+        const start = (monsterPage - 1) * MONSTERS_PER_PAGE;
+        const pageItems = filtered.slice(start, start + MONSTERS_PER_PAGE);
+
+        gridEl.innerHTML = pageItems.map(m => {
+            const pcText = (m.pcontent_max !== null && m.pcontent_max !== undefined)
+                ? (m.pcontent_min === m.pcontent_max ? String(m.pcontent_max) : `${m.pcontent_min}-${m.pcontent_max}`)
+                : "-";
+            const dmgText = m.damage_max > 0 ? `${m.damage_min}-${m.damage_max}` : "-";
+            const regText = (m.regions || []).slice(0, 3).join(", ") + ((m.regions || []).length > 3 ? ` +${m.regions.length - 3}` : "");
+            const isLoA = m.world === "Legends of Aranna" || m.world === "Both";
+
+            return `<div class="monster-card${m.is_boss ? ' is-boss' : ''}" onclick="openMonsterModal('${escapeHTML(m.template)}')">`
+                + `<div class="monster-card-header">`
+                +   `<div class="monster-name">${escapeHTML(m.name)}</div>`
+                +   `<div class="monster-badges">`
+                +     (m.is_boss ? `<span class="monster-badge monster-badge-boss">Boss</span>` : ``)
+                +     (isLoA ? `<span class="monster-badge monster-badge-loa">LoA</span>` : ``)
+                +     `<span class="monster-badge monster-badge-style">${escapeHTML(m.attack_type || 'Melee')}</span>`
+                +   `</div>`
+                + `</div>`
+                + `<div class="monster-stats-box">`
+                +   `<div class="monster-stats-row monster-stats-row-3">`
+                +     `<div class="monster-stat-cell"><span class="monster-stat-lbl">XP</span><span class="monster-stat-val xp-val">${Number(m.xp || 0).toLocaleString()}</span></div>`
+                +     `<div class="monster-stat-cell"><span class="monster-stat-lbl">HP</span><span class="monster-stat-val hp-val">${Number(m.hp || 0).toLocaleString()}</span></div>`
+                +     `<div class="monster-stat-cell"><span class="monster-stat-lbl">Armor</span><span class="monster-stat-val def-val">${Number(m.defense || 0).toLocaleString()}</span></div>`
+                +   `</div>`
+                +   `<div class="monster-stats-row monster-stats-row-2">`
+                +     `<div class="monster-stat-cell"><span class="monster-stat-lbl">Damage</span><span class="monster-stat-val">${escapeHTML(dmgText)}</span></div>`
+                +     `<div class="monster-stat-cell"><span class="monster-stat-lbl">PContent Power</span><span class="monster-stat-val pc-val">${escapeHTML(pcText)}</span></div>`
+                +   `</div>`
+                + `</div>`
+                + `<div class="monster-regions-line">${escapeHTML(regText || m.world || '')}</div>`
+                + `</div>`;
+        }).join("");
+
+        if (pagEl) {
+            if (totalPages <= 1) {
+                pagEl.style.display = "none";
+            } else {
+                pagEl.style.display = "flex";
+                pagEl.innerHTML = `<button class="wiki-page-btn" ${monsterPage <= 1 ? 'disabled' : ''} onclick="setMonsterPage(${monsterPage - 1})">&larr; Prev</button>`
+                    + `<span class="wiki-page-info">Page ${monsterPage} of ${totalPages}</span>`
+                    + `<button class="wiki-page-btn" ${monsterPage >= totalPages ? 'disabled' : ''} onclick="setMonsterPage(${monsterPage + 1})">Next &rarr;</button>`;
+            }
+        }
+    }
+
+    function setMonsterPage(p) {
+        monsterPage = p;
+        renderMonsters();
+        const sec = document.getElementById("wiki-monsters-section");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function openMonsterModal(tpl) {
+        const m = wikiMonsters.find(x => x.template === tpl);
+        const bd = document.getElementById("monster-modal-backdrop");
+        const body = document.getElementById("monster-modal-body");
+        if (!m || !bd || !body) return;
+
+        const pcText = (m.pcontent_max !== null && m.pcontent_max !== undefined)
+            ? (m.pcontent_min === m.pcontent_max ? String(m.pcontent_max) : `${m.pcontent_min} - ${m.pcontent_max}`)
+            : "None";
+        const dmgText = m.damage_max > 0 ? `${m.damage_min} - ${m.damage_max}` : "-";
+        const isLoA = m.world === "Legends of Aranna" || m.world === "Both";
+
+        const skillsArr = Object.entries(m.skills || {});
+        const skillsHtml = skillsArr.length
+            ? `<div class="monster-modal-section"><div class="monster-modal-sec-title">Skills &amp; Attributes</div><div class="monster-chips">`
+              + skillsArr.map(([k, v]) => `<span class="monster-chip">${escapeHTML(k)}: <strong>${v}</strong></span>`).join("")
+              + `</div></div>`
+            : "";
+
+        const immHtml = (m.immunities && m.immunities.length)
+            ? `<div class="monster-modal-section"><div class="monster-modal-sec-title">Immunities</div><div class="monster-chips">`
+              + m.immunities.map(im => `<span class="monster-chip">${escapeHTML(im)}</span>`).join("")
+              + `</div></div>`
+            : "";
+
+        const regHtml = (m.regions && m.regions.length)
+            ? `<div class="monster-modal-section"><div class="monster-modal-sec-title">Spawn Regions (${m.spawn_count || 0} spawns)</div><div class="monster-chips">`
+              + m.regions.map(r => `<span class="monster-chip">${escapeHTML(r)}</span>`).join("")
+              + `</div></div>`
+            : "";
+
+        const dropsHtml = (m.drops && m.drops.length)
+            ? `<div class="monster-modal-section"><div class="monster-modal-sec-title">PContent Loot Table</div>`
+              + `<div class="monster-drops-scroll"><table class="monster-drops-table"><thead><tr><th>Chance</th><th>Type</th><th>Power</th><th>Query</th></tr></thead><tbody>`
+              + m.drops.map(d => {
+                    const isUniq = (d.raw || "").includes("-unique");
+                    const isRare = (d.raw || "").includes("-rare");
+                    const tag = isUniq ? ' <span class="monster-badge monster-badge-loa">Unique</span>' : (isRare ? ' <span class="monster-badge monster-badge-boss">Rare</span>' : '');
+                    return `<tr><td>${escapeHTML(d.chance || '-')}</td><td>${escapeHTML(d.type || '-')}${tag}</td><td><strong>${escapeHTML(d.power || '-')}</strong></td><td class="monster-drop-raw">${escapeHTML(d.raw || '')}</td></tr>`;
+                }).join("")
+              + `</tbody></table></div></div>`
+            : `<div class="monster-modal-section"><div class="monster-modal-sec-title">PContent Loot Table</div><div style="color:#8b949e;font-size:12.5px;">No pcontent loot table defined on this monster.</div></div>`;
+
+        body.innerHTML = `<div class="monster-modal-title">${escapeHTML(m.name)}</div>`
+            + `<div class="monster-modal-sub">`
+            +   (m.is_boss ? `<span class="monster-badge monster-badge-boss">Boss / Mini-Boss</span>` : `<span class="monster-badge monster-badge-style">Regular</span>`)
+            +   (isLoA ? `<span class="monster-badge monster-badge-loa">${escapeHTML(m.world)}</span>` : `<span class="monster-badge monster-badge-style">${escapeHTML(m.world)}</span>`)
+            +   `<span class="monster-badge monster-badge-style">${escapeHTML(m.attack_type || 'Melee')}</span>`
+            + `</div>`
+            + `<div class="monster-modal-grid">`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">Experience (XP)</div><div class="monster-modal-stat-v" style="color:#fcd34d;">${Number(m.xp || 0).toLocaleString()}</div></div>`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">Health (HP)</div><div class="monster-modal-stat-v" style="color:#f87171;">${Number(m.hp || 0).toLocaleString()}</div></div>`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">Defense (Armor)</div><div class="monster-modal-stat-v" style="color:#93c5fd;">${Number(m.defense || 0).toLocaleString()}</div></div>`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">Attack Damage</div><div class="monster-modal-stat-v">${escapeHTML(dmgText)}</div></div>`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">Mana</div><div class="monster-modal-stat-v">${Number(m.mana || 0).toLocaleString()}</div></div>`
+            +   `<div class="monster-modal-stat"><div class="monster-modal-stat-k">PContent Power</div><div class="monster-modal-stat-v" style="color:#6ee7b7;">${escapeHTML(pcText)}</div></div>`
+            + `</div>`
+            + skillsHtml + immHtml + regHtml + dropsHtml
+            + `<div class="monster-tpl-box"><span>${escapeHTML(m.template)}</span><button class="gm-chat-refresh-btn" type="button" onclick="navigator.clipboard.writeText('${escapeHTML(m.template)}'); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy ID', 1200);">Copy ID</button></div>`;
+
+        bd.classList.add("open");
+    }
+
+    function closeMonsterModal() {
+        const bd = document.getElementById("monster-modal-backdrop");
+        if (bd) bd.classList.remove("open");
     }
 
     function onAbilitySliderChange(val) {

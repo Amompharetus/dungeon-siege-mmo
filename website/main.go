@@ -1020,6 +1020,7 @@ func main() {
 	mux.HandleFunc("GET /api/character", handleAPICharacter)
 	mux.HandleFunc("GET /api/character/portrait", handleAPICharacterPortrait)
 	mux.HandleFunc("GET /api/wiki/items", handleAPIWikiItems)
+	mux.HandleFunc("GET /api/wiki/monsters", handleAPIWikiMonsters)
 	mux.HandleFunc("GET /api/auth/status", handleAuthStatus)
 	mux.HandleFunc("POST /api/auth/login", handleAuthLogin)
 	mux.HandleFunc("POST /api/auth/logout", handleAuthLogout)
@@ -2591,6 +2592,28 @@ func handleAPIWikiItems(w http.ResponseWriter, r *http.Request) {
 	wikiPath := filepath.Join(webDir, "data", "wiki_items.json")
 	if _, err := os.Stat(wikiPath); os.IsNotExist(err) {
 		wikiPath = filepath.Join(webDir, "wiki_items.json")
+	}
+	http.ServeFile(w, r, wikiPath)
+}
+
+func handleAPIWikiMonsters(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	_, authed := getSession(r)
+	if !authed {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "error",
+			"message": "Sign in with your MMO account to view MMO Wiki",
+		})
+		return
+	}
+
+	wikiPath := filepath.Join(webDir, "data", "wiki_monsters.json")
+	if _, err := os.Stat(wikiPath); os.IsNotExist(err) {
+		wikiPath = filepath.Join(webDir, "wiki_monsters.json")
 	}
 	http.ServeFile(w, r, wikiPath)
 }
