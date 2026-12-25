@@ -4469,6 +4469,285 @@
             background: #8b949e;
         }
 
+        /* GM CHAT LOG CARD */
+        .gm-chat-card {
+            margin-top: 24px;
+        }
+
+        .gm-chat-header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .gm-chat-count {
+            font-size: 12px;
+            color: var(--ds-gray);
+            background: rgba(15, 18, 24, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 4px 10px;
+            border-radius: 4px;
+        }
+
+        .gm-chat-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .gm-chat-select,
+        .gm-chat-search {
+            background: rgba(10, 12, 16, 0.85);
+            border: 1px solid rgba(212, 175, 55, 0.25);
+            border-radius: 5px;
+            color: #e6edf3;
+            font-size: 13px;
+            padding: 8px 11px;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .gm-chat-select {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            padding-right: 32px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e5b85c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 11px center;
+            background-size: 12px 12px;
+            cursor: pointer;
+        }
+
+        .gm-chat-select:focus,
+        .gm-chat-search:focus {
+            border-color: var(--ds-gold);
+        }
+
+        .gm-chat-search {
+            flex: 1 1 220px;
+            min-width: 180px;
+        }
+
+        .gm-chat-refresh-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(212, 175, 55, 0.12);
+            border: 1px solid rgba(212, 175, 55, 0.35);
+            color: var(--ds-gold);
+            font-family: 'Cinzel', serif;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            padding: 8px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .gm-chat-refresh-btn:hover {
+            background: rgba(212, 175, 55, 0.22);
+            border-color: var(--ds-gold);
+        }
+
+        .gm-chat-refresh-btn:disabled {
+            opacity: 0.7;
+            cursor: default;
+        }
+
+        .gm-chat-refresh-icon {
+            width: 13px;
+            height: 13px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .gm-chat-refresh-btn.is-loading .gm-chat-refresh-icon {
+            animation: gmChatSpin 0.7s linear infinite;
+        }
+
+        @keyframes gmChatSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .gm-chat-loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 32px 16px;
+            color: var(--ds-gray);
+            font-size: 13px;
+        }
+
+        .gm-chat-spinner {
+            width: 24px;
+            height: 24px;
+            border: 2.5px solid rgba(212, 175, 55, 0.2);
+            border-top-color: var(--ds-gold);
+            border-radius: 50%;
+            animation: gmChatSpin 0.7s linear infinite;
+        }
+
+        .gm-chat-list {
+            background: rgba(8, 10, 14, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            max-height: 460px;
+            overflow-y: auto;
+            padding: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .gm-chat-row {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.02);
+            font-size: 13px;
+            line-height: 1.45;
+            word-break: break-word;
+        }
+
+        .gm-chat-row:hover {
+            background: rgba(255, 255, 255, 0.045);
+        }
+
+        .gm-chat-row.is-whisper {
+            background: rgba(168, 85, 247, 0.08);
+            border-left: 2px solid rgba(192, 132, 252, 0.75);
+        }
+
+        .gm-chat-time {
+            flex: 0 0 auto;
+            font-size: 11.5px;
+            color: #8b949e;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .gm-chat-pill {
+            flex: 0 0 auto;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            padding: 2px 6px;
+            border-radius: 3px;
+            white-space: nowrap;
+        }
+
+        .gm-chat-pill.shard-na {
+            background: rgba(59, 130, 246, 0.18);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+        }
+
+        .gm-chat-pill.shard-eu {
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .gm-chat-pill.ch-public {
+            background: rgba(212, 175, 55, 0.14);
+            color: var(--ds-gold);
+            border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+
+        .gm-chat-pill.ch-whisper {
+            background: rgba(168, 85, 247, 0.22);
+            color: #d8b4fe;
+            border: 1px solid rgba(192, 132, 252, 0.45);
+        }
+
+        .gm-chat-pill.ch-lobby {
+            background: rgba(148, 163, 184, 0.18);
+            color: #cbd5e1;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+        }
+
+        .gm-chat-body {
+            flex: 1 1 auto;
+            min-width: 0;
+            color: #e6edf3;
+        }
+
+        .gm-chat-sender {
+            font-weight: 600;
+            color: #f3d27a;
+        }
+
+        .gm-chat-target {
+            color: #d8b4fe;
+            font-weight: 600;
+        }
+
+        .gm-chat-empty {
+            padding: 36px 16px;
+            text-align: center;
+            color: var(--ds-gray);
+            font-size: 13px;
+        }
+
+        @media (max-width: 640px) {
+            .gm-chat-card .card-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .gm-chat-header-right {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .gm-chat-controls {
+                gap: 8px;
+            }
+
+            .gm-chat-select {
+                flex: 1 1 calc(50% - 4px);
+                min-width: 0;
+                font-size: 14px;
+            }
+
+            .gm-chat-search {
+                flex: 1 1 100%;
+                min-width: 0;
+                font-size: 16px;
+            }
+
+            .gm-chat-list {
+                max-height: 380px;
+            }
+
+            .gm-chat-row {
+                flex-wrap: wrap;
+                gap: 5px 7px;
+                padding: 8px 10px;
+            }
+
+            .gm-chat-body {
+                flex: 1 1 100%;
+                margin-top: 2px;
+                font-size: 13.5px;
+            }
+        }
+
         .gm-status-badge.status-running {
             background: rgba(46, 204, 113, 0.12);
             border-color: rgba(46, 204, 113, 0.4);
@@ -7396,6 +7675,41 @@ select.wiki-select::picker-icon {
                         </section>
                     </div>
                 </div>
+
+                <!-- GM CHAT LOG (LAST 30 DAYS) -->
+                <section class="server-card gm-card gm-chat-card" id="gm-chat-card">
+                    <div class="card-header">
+                        <div class="card-title-group">
+                            <div class="server-name">Player Chat Log (Last 30 Days)</div>
+                        </div>
+                        <div class="gm-chat-header-right">
+                            <span class="gm-chat-count" id="gm-chat-count">0 messages</span>
+                            <button class="gm-chat-refresh-btn" id="gm-chat-refresh-btn" type="button" onclick="fetchGMChat(true)">
+                                <svg class="gm-chat-refresh-icon" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                <span>Refresh</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="gm-card-body">
+                        <div class="gm-chat-controls">
+                            <select class="gm-chat-select" id="gm-chat-shard" onchange="fetchGMChat()">
+                                <option value="all">All Realms</option>
+                                <option value="na">North America</option>
+                                <option value="eu">Central Europe</option>
+                            </select>
+                            <select class="gm-chat-select" id="gm-chat-channel" onchange="fetchGMChat()">
+                                <option value="all">All Channels</option>
+                                <option value="public">Public</option>
+                                <option value="whisper">Whispers / Private</option>
+                                <option value="lobby">Lobby</option>
+                            </select>
+                            <input type="text" class="gm-chat-search" id="gm-chat-search" placeholder="Search player or message..." oninput="scheduleGMChatFetch()">
+                        </div>
+                        <div class="gm-chat-list" id="gm-chat-list">
+                            <div class="gm-chat-empty">Loading chat history...</div>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
 
@@ -8735,6 +9049,116 @@ select.wiki-select::picker-icon {
         }, 3000);
     }
 
+    let gmChatPollTimer = null;
+    let gmChatSearchTimer = null;
+
+    function scheduleGMChatFetch() {
+        if (gmChatSearchTimer) clearTimeout(gmChatSearchTimer);
+        gmChatSearchTimer = setTimeout(fetchGMChat, 250);
+    }
+
+    function formatGMChatTime(iso) {
+        if (!iso) return '--';
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleString([], { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
+    async function fetchGMChat(manual = false) {
+        const listEl = document.getElementById('gm-chat-list');
+        const countEl = document.getElementById('gm-chat-count');
+        const btnEl = document.getElementById('gm-chat-refresh-btn');
+        if (!listEl) return;
+
+        const startedAt = Date.now();
+        if (manual) {
+            if (btnEl) {
+                btnEl.classList.add('is-loading');
+                btnEl.disabled = true;
+            }
+            listEl.innerHTML = '<div class="gm-chat-loading"><div class="gm-chat-spinner"></div><span>Refreshing chat log...</span></div>';
+        }
+
+        const shard = (document.getElementById('gm-chat-shard') || {}).value || 'all';
+        const channel = (document.getElementById('gm-chat-channel') || {}).value || 'all';
+        const q = ((document.getElementById('gm-chat-search') || {}).value || '').trim();
+
+        const params = new URLSearchParams({ shard, channel, days: '30', limit: '500' });
+        if (q) params.set('q', q);
+
+        try {
+            const res = await fetch('/api/gm/chat?' + params.toString(), { cache: 'no-store' });
+            if (manual) {
+                const elapsed = Date.now() - startedAt;
+                if (elapsed < 320) await new Promise(r => setTimeout(r, 320 - elapsed));
+            }
+            if (res.status === 401) {
+                listEl.innerHTML = '<div class="gm-chat-empty">Game Master login required.</div>';
+                return;
+            }
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const msgs = Array.isArray(data.messages) ? data.messages : [];
+            const total = typeof data.total === 'number' ? data.total : msgs.length;
+
+            if (countEl) {
+                countEl.textContent = total === msgs.length
+                    ? `${total} message${total === 1 ? '' : 's'}`
+                    : `Showing ${msgs.length} of ${total} messages`;
+            }
+
+            if (msgs.length === 0) {
+                listEl.innerHTML = '<div class="gm-chat-empty">No chat messages recorded in the last 30 days matching your filter.</div>';
+                return;
+            }
+
+            const html = msgs.map(m => {
+                const shardCode = (m.shard || '').toLowerCase();
+                const shardLabel = shardCode === 'na' ? 'NA' : (shardCode === 'eu' ? 'EU' : (shardCode ? shardCode.toUpperCase() : '?'));
+                const shardCls = shardCode === 'na' ? 'shard-na' : 'shard-eu';
+
+                const ch = (m.channel || 'public').toLowerCase();
+                const isWhisper = ch === 'whisper' || ch === 'lobby_whisper';
+                const chLabel = ch === 'whisper' ? 'WHISPER' : (ch === 'lobby_whisper' ? 'LOBBY WHISPER' : (ch === 'lobby' ? 'LOBBY' : 'PUBLIC'));
+                const chCls = isWhisper ? 'ch-whisper' : (ch === 'lobby' ? 'ch-lobby' : 'ch-public');
+
+                const sender = escapeHTML(m.sender || '');
+                const target = escapeHTML(m.target || '');
+                const text = escapeHTML(m.message || m.raw || '');
+
+                let bodyHtml = '';
+                if (sender) {
+                    bodyHtml = `<span class="gm-chat-sender">${sender}</span>`;
+                    if (isWhisper && target) {
+                        bodyHtml += ` <span class="gm-chat-target">&rarr; ${target}</span>`;
+                    }
+                    bodyHtml += `: ${text}`;
+                } else {
+                    if (isWhisper && target) {
+                        bodyHtml = `<span class="gm-chat-target">[&rarr; ${target}]</span> ${text}`;
+                    } else {
+                        bodyHtml = text;
+                    }
+                }
+
+                return `<div class="gm-chat-row${isWhisper ? ' is-whisper' : ''}">`
+                    + `<span class="gm-chat-time">${escapeHTML(formatGMChatTime(m.ts))}</span>`
+                    + `<span class="gm-chat-pill ${shardCls}">${escapeHTML(shardLabel)}</span>`
+                    + `<span class="gm-chat-pill ${chCls}">${chLabel}</span>`
+                    + `<span class="gm-chat-body">${bodyHtml}</span>`
+                    + `</div>`;
+            }).join('');
+            listEl.innerHTML = html;
+        } catch (err) {
+            listEl.innerHTML = `<div class="gm-chat-empty">Failed to load chat log: ${escapeHTML(String(err.message || err))}</div>`;
+        } finally {
+            if (manual && btnEl) {
+                btnEl.classList.remove('is-loading');
+                btnEl.disabled = false;
+            }
+        }
+    }
+
     async function fetchGMServers() {
         if (!isGMLoggedIn) return;
         try {
@@ -9095,13 +9519,21 @@ select.wiki-select::picker-icon {
 
         if (target === 'gm') {
             fetchGMServers();
+            fetchGMChat();
             if (!gmServersPollTimer) {
                 gmServersPollTimer = setInterval(fetchGMServers, 4000);
+            }
+            if (!gmChatPollTimer) {
+                gmChatPollTimer = setInterval(fetchGMChat, 8000);
             }
         } else {
             if (gmServersPollTimer) {
                 clearInterval(gmServersPollTimer);
                 gmServersPollTimer = null;
+            }
+            if (gmChatPollTimer) {
+                clearInterval(gmChatPollTimer);
+                gmChatPollTimer = null;
             }
         }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/zlib"
 	"context"
@@ -1027,6 +1028,7 @@ func main() {
 	mux.HandleFunc("POST /api/gm/logout", handleGMLogout)
 	mux.HandleFunc("GET /api/gm/servers", handleGMServers)
 	mux.HandleFunc("POST /api/gm/servers/action", handleGMServerAction)
+	mux.HandleFunc("GET /api/gm/chat", handleGMChat)
 
 	mux.HandleFunc("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir(filepath.Join(webDir, "static")))).ServeHTTP)
 	mux.HandleFunc("GET /logo.png", func(w http.ResponseWriter, r *http.Request) {
@@ -2894,6 +2896,115 @@ func handleGMServerAction(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"status":  "ok",
 		"message": fmt.Sprintf("%s action '%s' triggered successfully", strings.ToUpper(req.Server), req.Action),
+	})
+}
+
+type gmChatEntry struct {
+	Timestamp string `json:"ts"`
+	Shard     string `json:"shard"`
+	Channel   string `json:"channel"`
+	Sender    string `json:"sender,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Message   string `json:"message"`
+	Raw       string `json:"raw,omitempty"`
+}
+
+func handleGMChat(w http.ResponseWriter, r *http.Request) {
+	_, authed := getGMSession(r)
+	if !authed {
+		http.Error(w, `{"status":"error","message":"Unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+
+	const retentionDays = 30
+	q := r.URL.Query()
+	shardFilter := strings.ToLower(strings.TrimSpace(q.Get("shard")))
+	if shardFilter == "all" {
+		shardFilter = ""
+	}
+	channelFilter := strings.ToLower(strings.TrimSpace(q.Get("channel")))
+	if channelFilter == "all" {
+		channelFilter = ""
+	}
+	searchFilter := strings.ToLower(strings.TrimSpace(q.Get("q")))
+
+	days := retentionDays
+	if rawDays := strings.TrimSpace(q.Get("days")); rawDays != "" {
+		if parsed, err := strconv.Atoi(rawDays); err == nil && parsed >= 1 && parsed <= retentionDays {
+			days = parsed
+		}
+	}
+	limit := 500
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed >= 1 && parsed <= 2000 {
+			limit = parsed
+		}
+	}
+
+	cutoff := time.Now().UTC().AddDate(0, 0, -days)
+	chatPath := filepath.Join(portalDir, "portal-data", "chat_log.jsonl")
+	matched := make([]gmChatEntry, 0, 128)
+
+	if f, err := os.Open(chatPath); err == nil {
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" {
+				continue
+			}
+			var rec gmChatEntry
+			if err := json.Unmarshal([]byte(line), &rec); err != nil {
+				continue
+			}
+			ts, err := time.Parse(time.RFC3339, rec.Timestamp)
+			if err != nil || ts.Before(cutoff) {
+				continue
+			}
+			if shardFilter != "" && strings.ToLower(rec.Shard) != shardFilter {
+				continue
+			}
+			if channelFilter != "" {
+				ch := strings.ToLower(rec.Channel)
+				if channelFilter == "whisper" {
+					if ch != "whisper" && ch != "lobby_whisper" {
+						continue
+					}
+				} else if channelFilter == "lobby" {
+					if ch != "lobby" && ch != "lobby_whisper" {
+						continue
+					}
+				} else if ch != channelFilter {
+					continue
+				}
+			}
+			if searchFilter != "" {
+				hay := strings.ToLower(rec.Sender + " " + rec.Target + " " + rec.Message + " " + rec.Raw)
+				if !strings.Contains(hay, searchFilter) {
+					continue
+				}
+			}
+			matched = append(matched, rec)
+		}
+		_ = f.Close()
+	}
+
+	// Newest first
+	for i, j := 0, len(matched)-1; i < j; i, j = i+1, j-1 {
+		matched[i], matched[j] = matched[j], matched[i]
+	}
+	total := len(matched)
+	if len(matched) > limit {
+		matched = matched[:limit]
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status":         "ok",
+		"retention_days": retentionDays,
+		"total":          total,
+		"messages":       matched,
 	})
 }
 

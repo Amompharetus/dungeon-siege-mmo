@@ -12,6 +12,7 @@
 #include <vector>
 #include "siegehost.h"
 #include "characterabilities.h"
+#include "chatlog.h"
 
 // ----------------------------------------------------------------------------------------------
 // version.dll forwarding (real exports resolved from the system directory)
@@ -1478,7 +1479,7 @@ static void Startup() {
     if (g_cfg.role != Role::Server) { Gamepad_Init(); HostHide_ClientInstall(); EndGameSummaryFix_Install(); }
     StagingImportDisableInstall();
     if (g_cfg.role == Role::Client) ClientHostDisableInstall();
-    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); }
+    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); }
     else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
     if (g_cfg.role == Role::Client) { ChatFixInstall(); PartyPanelInstall(); PortraitFixInstall(); if (g_cfg.showOtherPlayers) PanelHostFilterInstall(); PortraitDiagInstall(); ChatDiagInstall(); AreaScaleClientDiagInstall(); }
     else if (g_cfg.role == Role::None) { ChatFixGameMsgCooldownInstall(); }

@@ -206,6 +206,7 @@ func main() {
 	mux.HandleFunc("GET /api/shard/stash", p.handleGetShardStash)
 	mux.HandleFunc("PUT /api/shard/stash", p.handlePutShardStash)
 	mux.HandleFunc("POST /api/shard/levelup", p.handleShardLevelUp)
+	mux.HandleFunc("POST /api/shard/chat", p.handleShardChat)
 	mux.HandleFunc("POST /api/servers/wake", p.auth(p.handleWake))
 	p.startOnDemandLoops()
 
