@@ -6,9 +6,12 @@ non-replacement rules per magic school:
   - Combat Magic summons use caster_state_name = "Controlling_Combat" (1 slot)
   - Nature Magic orbs use caster_state_name = "Orb_spell_nature" (1 slot)
   - Combat Magic orbs use caster_state_name = "Orb_spell_combat" (1 slot)
-  - While a summon or orb of a magic school is active, casting another summon or
-    orb of the SAME magic school is blocked (must wait for it to die/expire or
-    dismiss with Unsummon); casting from the OTHER magic school succeeds cleanly.
+  - While a summon of a magic school is active, casting any summon of the SAME
+    magic school is blocked (must wait for it to die/expire or dismiss with
+    Unsummon); casting from the OTHER magic school succeeds cleanly.
+  - While an orb of a magic school is active, recasting the EXACT SAME orb
+    stacks/extends its remaining duration (vanilla LoA behavior), while casting
+    a DIFFERENT orb of the same magic school is blocked until it expires.
   - Preserves 100% of Buffed Spells, Z_LoA_Expansion (Bonecrusher fix), and
     Clone Item Duping Fix (RecordCloneInventory$ / DeleteCloneInventory$).
 """
@@ -273,13 +276,128 @@ def patch_spell_orb_skrit(raw: bytes) -> bytes:
     new_block = (
         "\t\t\tif(m_Caster$.Go.Actor.HasGenericState(owner.Go.Magic.CasterStateName))\r\n"
         "\t\t\t{\r\n"
-        "\t\t\t\t// DS1 MMO: strict 1 active orb per magic school; abort and refund mana.\r\n"
-        "\t\t\t\tSetState Abort$;\r\n"
+        "\t\t\t\tGoid existingSpell$ = m_Caster$.Go.Actor.GetGenericStateSpellGoid(owner.Go.Magic.CasterStateName);\r\n"
+        "\t\t\t\tif(!existingSpell$.IsValid())\r\n"
+        "\t\t\t\t{\r\n"
+        "\t\t\t\t\tSetState Abort$;\r\n"
+        "\t\t\t\t\treturn;\r\n"
+        "\t\t\t\t}\r\n"
+        "\t\t\t\tif(!StringTool.SameNoCase(casterDescription$, existingSpell$.Go.GetComponentString(\"spell_orb\", \"casterDescription\")))\r\n"
+        "\t\t\t\t{\r\n"
+        "\t\t\t\t\t// DS1 MMO: strict 1 active orb per magic school (different orb of same school aborts & refunds mana).\r\n"
+        "\t\t\t\t\tSetState Abort$;\r\n"
+        "\t\t\t\t\treturn;\r\n"
+        "\t\t\t\t}\r\n"
+        "\r\n"
+        "\t\t\t\t// Vanilla LoA behavior: recasting the same orb stacks/extends its remaining duration.\r\n"
+        "\t\t\t\tint packedDuration$ = Math.Round(owner.Go.Magic.EvaluateEffectDuration(m_Caster$.Go, m_Caster$.Go) * 1000);\r\n"
+        "\t\t\t\tPostWorldMessage( WE_SPELL_SYNC_MID, owner.goid, existingSpell$, packedDuration$, 0 );\r\n"
+        "\r\n"
+        "\t\t\t\tSetState Finished$;\r\n"
         "\t\t\t\treturn;\r\n"
         "\t\t\t}"
     )
     assert old_block in txt, "HasGenericState block not found in spell_orb.skrit"
     txt = txt.replace(old_block, new_block, 1)
+
+    # Guard CreateOrbiter$ against rapid same-orb recast WE_SPELL_SYNC_MID arriving before SiegeFX orbiter sync
+    old_create_sync = (
+        "\t\tif(e$ == WE_SPELL_SYNC_MID)\r\n"
+        "\t\t{\r\n"
+        "\t\t\t//Get the ID of the orbiter.\r\n"
+        "\t\t\tm_orbID$ = msg$.GetData1();\r\n"
+        "\t\t\t\t\t\t\t\t\t\t\t\t\r\n"
+        "\t\t\t//Make a point to be used when tracking the location of the\r\n"
+        "\t\t\t//orbiter.\r\n"
+        "\t\t\tGoCloneReq cloneReq$ = MakeGoCloneReq(\"point\");\r\n"
+        "\t\t\t// MRC 6/9/2003 - BUG 1032 - Forcing the point to not be a server-only Go.  \r\n"
+        "\t\t\t// We want it to be allowed on the clients in multiplayer games.\r\n"
+        "\t\t\tcloneReq$.SetForceServerOnly(false);\r\n"
+        "\t\t\tcloneReq$.SetForceClientAllowed(true);\r\n"
+        "\t\t\tcloneReq$.StartingPos = owner.go.GetPlacement().GetPosition();\r\n"
+        "\t\t\tm_orbPoint$ = GoDb.SCloneGo( cloneReq$ );\r\n"
+        "\r\n"
+        "\t\t\tSetState Orbiting$;\r\n"
+        "\t\t}"
+    )
+    new_create_sync = (
+        "\t\tif(e$ == WE_SPELL_SYNC_MID)\r\n"
+        "\t\t{\r\n"
+        "\t\t\tif(msg$.GetSendFrom() != owner.Goid)\r\n"
+        "\t\t\t{\r\n"
+        "\t\t\t\t// Rapid same-orb recast before orbiter sync: accumulate duration and refresh state.\r\n"
+        "\t\t\t\tfloat earlyExt$ = msg$.GetData1() / 1000;\r\n"
+        "\t\t\t\tm_orbDuration$ = m_orbDuration$ + earlyExt$;\r\n"
+        "\t\t\t\tif(m_Caster$.IsValid())\r\n"
+        "\t\t\t\t{\r\n"
+        "\t\t\t\t\tm_Caster$.Go.Actor.SRemoveGenericState( owner.Go.Magic.CasterStateName );\r\n"
+        "\t\t\t\t\tm_Caster$.Go.Actor.SAddGenericState( owner.Go.Magic.CasterStateName, casterDescription$, m_orbDuration$, m_Caster$, owner.goid, owner.go.magic.GetMagicLevel( m_Caster$.go ) );\r\n"
+        "\t\t\t\t}\r\n"
+        "\t\t\t}\r\n"
+        "\t\t\telse\r\n"
+        "\t\t\t{\r\n"
+        "\t\t\t\t//Get the ID of the orbiter.\r\n"
+        "\t\t\t\tm_orbID$ = msg$.GetData1();\r\n"
+        "\t\t\t\t\t\t\t\t\t\t\t\t\r\n"
+        "\t\t\t\t//Make a point to be used when tracking the location of the\r\n"
+        "\t\t\t\t//orbiter.\r\n"
+        "\t\t\t\tGoCloneReq cloneReq$ = MakeGoCloneReq(\"point\");\r\n"
+        "\t\t\t\t// MRC 6/9/2003 - BUG 1032 - Forcing the point to not be a server-only Go.  \r\n"
+        "\t\t\t\t// We want it to be allowed on the clients in multiplayer games.\r\n"
+        "\t\t\t\tcloneReq$.SetForceServerOnly(false);\r\n"
+        "\t\t\t\tcloneReq$.SetForceClientAllowed(true);\r\n"
+        "\t\t\t\tcloneReq$.StartingPos = owner.go.GetPlacement().GetPosition();\r\n"
+        "\t\t\t\tm_orbPoint$ = GoDb.SCloneGo( cloneReq$ );\r\n"
+        "\r\n"
+        "\t\t\t\tSetState Orbiting$;\r\n"
+        "\t\t\t}\r\n"
+        "\t\t}"
+    )
+    assert old_create_sync in txt, "CreateOrbiter$ WE_SPELL_SYNC_MID block not found in spell_orb.skrit"
+    txt = txt.replace(old_create_sync, new_create_sync, 1)
+
+    # Guard Orbiting$ WE_SPELL_SYNC_MID so only recast duration extensions (from another spell Goid) add time
+    old_orb_sync = (
+        "\t\tif(e$ == WE_SPELL_SYNC_MID)\r\n"
+        "\t\t{\r\n"
+        "\t\t\t//report.Generic(\"Orb::Orbiting: Received message to extend duration.\\n\");\r\n"
+        "\r\n"
+        "\t\t\t// Extract the time to extend the orbiter duration.\r\n"
+        "\t\t\tfloat durationExtension$ = msg$.GetData1() / 1000;\r\n"
+        "\r\n"
+        "\t\t\tfloat remainingTime$ = this.AddTimerSeconds(timerDur$, durationExtension$);\r\n"
+        "\r\n"
+        "\t\t\t//report.Genericf(\"Orb::Orbiting: Extension time: %f Extended time: %f\\n\", durationExtension$, remainingTime$);\r\n"
+        "\r\n"
+        "\t\t\t// Remove the exisiting generic state.\r\n"
+        "\t\t\tm_Caster$.Go.Actor.SRemoveGenericState( owner.Go.Magic.CasterStateName );\t\r\n"
+        "\r\n"
+        "\t\t\t// Add another one with the remaining time and the duration extension.\r\n"
+        "\t\t\tm_Caster$.Go.Actor.SAddGenericState( owner.Go.Magic.CasterStateName, casterDescription$, remainingTime$, m_Caster$, owner.goid, owner.go.magic.GetMagicLevel( m_Caster$.go ) );\r\n"
+        "\r\n"
+        "\t\t}"
+    )
+    new_orb_sync = (
+        "\t\tif(e$ == WE_SPELL_SYNC_MID)\r\n"
+        "\t\t{\r\n"
+        "\t\t\tif(msg$.GetSendFrom() != owner.Goid)\r\n"
+        "\t\t\t{\r\n"
+        "\t\t\t\t// Extract the time to extend the orbiter duration.\r\n"
+        "\t\t\t\tfloat durationExtension$ = msg$.GetData1() / 1000;\r\n"
+        "\r\n"
+        "\t\t\t\tfloat remainingTime$ = this.AddTimerSeconds(timerDur$, durationExtension$);\r\n"
+        "\r\n"
+        "\t\t\t\t// Remove the existing generic state.\r\n"
+        "\t\t\t\tm_Caster$.Go.Actor.SRemoveGenericState( owner.Go.Magic.CasterStateName );\t\r\n"
+        "\r\n"
+        "\t\t\t\t// Add another one with the remaining time and the duration extension.\r\n"
+        "\t\t\t\tm_Caster$.Go.Actor.SAddGenericState( owner.Go.Magic.CasterStateName, casterDescription$, remainingTime$, m_Caster$, owner.goid, owner.go.magic.GetMagicLevel( m_Caster$.go ) );\r\n"
+        "\t\t\t}\r\n"
+        "\t\t}"
+    )
+    assert old_orb_sync in txt, "Orbiting$ WE_SPELL_SYNC_MID block not found in spell_orb.skrit"
+    txt = txt.replace(old_orb_sync, new_orb_sync, 1)
+
     return txt.encode("latin1")
 
 

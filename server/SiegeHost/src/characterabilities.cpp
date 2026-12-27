@@ -1172,12 +1172,17 @@ void CharacterAbilities_SetDirectPlay(void* dpClient, void* dpServer) {
 }
 
 // ---- Dual-School Summon & Orb UI Hooks (1 Nature + 1 Combat summon & orb slots) ----
+static bool IsDualOrbStateName(const char* stateName) {
+    if (!stateName || !Readable(stateName, 1)) return false;
+    return _stricmp(stateName, "Orb_spell_nature") == 0 ||
+           _stricmp(stateName, "Orb_spell_combat") == 0;
+}
+
 static bool IsDualSlotStateName(const char* stateName) {
     if (!stateName || !Readable(stateName, 1)) return false;
     return _stricmp(stateName, "Controlling_Nature") == 0 ||
            _stricmp(stateName, "Controlling_Combat") == 0 ||
-           _stricmp(stateName, "Orb_spell_nature") == 0 ||
-           _stricmp(stateName, "Orb_spell_combat") == 0;
+           IsDualOrbStateName(stateName);
 }
 
 static void PrintUtf8GameChatThrottled(const char* utf8Text) {
@@ -1289,6 +1294,28 @@ extern "C" bool __fastcall Hook_UICast_IsCastableOn(void* goMagic, void* /*unuse
     if (!actor || !Readable(actor, 0x60)) return true;
 
     if (s_hasState(actor, csn)) {
+        // Allow vanilla LoA duration stacking when recasting the exact same orb spell;
+        // still block switching to a different orb of the same magic school.
+        if (IsDualOrbStateName(csn)) {
+            typedef uint32_t (__thiscall* GetStateSpellGoidFn)(const void*, const char*);
+            typedef const char* (__thiscall* TemplateNameFn)(void*);
+            static const auto s_getSpellGoid = (GetStateSpellGoidFn)0x005BD60B;
+            static const auto s_templateName = (TemplateNameFn)0x005390A3;
+            uint32_t existingGoid = s_getSpellGoid(actor, csn);
+            uint32_t invalidGoid  = *(uint32_t*)0x007ADC88;
+            void* godb = *(void**)0x007ACF4C;
+            if (existingGoid != 0 && existingGoid != invalidGoid && godb && Readable(godb, 0x40)) {
+                void* existingGo = FindGo(godb, existingGoid);
+                if (existingGo && Readable(existingGo, 0x60)) {
+                    const char* newTpl = s_templateName(spellGo);
+                    const char* curTpl = s_templateName(existingGo);
+                    if (newTpl && curTpl && Readable(newTpl, 1) && Readable(curTpl, 1) &&
+                        _stricmp(newTpl, curTpl) == 0) {
+                        return true;
+                    }
+                }
+            }
+        }
         PrintDualSlotBlockedMessage(casterGo, csn);
         return false;
     }
