@@ -2811,7 +2811,7 @@
         /* WIKI MONSTERS / BESTIARY */
         .monster-filter-row {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 10px;
             align-items: center;
         }
@@ -2954,7 +2954,11 @@
         }
 
         .monster-stats-row-2 {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .monster-stats-row-2 .monster-stat-cell:last-child {
+            grid-column: 2 / -1;
         }
 
         .monster-stat-cell {
@@ -3165,13 +3169,10 @@
             color: #d1d5db;
         }
 
-        @media (max-width: 900px) {
-            .monster-filter-row {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-
         @media (max-width: 640px) {
+            .monster-filter-row {
+                grid-template-columns: 1fr;
+            }
             .monster-content-wrap {
                 padding: 14px;
             }
@@ -3209,6 +3210,315 @@
         }
 
         /* CHARACTER ABILITIES VIEW STYLES */
+        /* WIKI RACES VIEW STYLES */
+        .races-intro-bar {
+            padding: 18px 24px 16px;
+            border-bottom: 1px solid var(--ds-card-border);
+            background: rgba(12, 15, 20, 0.72);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .races-intro-text {
+            font-family: "Inter", sans-serif;
+            font-size: 13.5px;
+            line-height: 1.6;
+            color: #c9d1d9;
+            margin: 0;
+            max-width: 920px;
+        }
+
+        .races-intro-text strong {
+            color: #f0f6fc;
+        }
+
+        .races-shared-strip {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 10px 14px;
+            background: rgba(8, 10, 14, 0.85);
+            border: 1px solid rgba(229, 184, 92, 0.18);
+            border-radius: 6px;
+            font-family: "Inter", sans-serif;
+            font-size: 12.5px;
+            line-height: 1.45;
+            color: #9aa5b1;
+        }
+
+        .races-shared-strip strong {
+            color: var(--ds-gold);
+            font-weight: 600;
+        }
+
+        .races-content-wrap {
+            padding: 20px 24px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+        }
+
+        .races-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .race-card {
+            background: #0d1016;
+            border: 1px solid rgba(229, 184, 92, 0.22);
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            transition: border-color 0.18s ease;
+        }
+
+        .race-card:hover {
+            border-color: rgba(229, 184, 92, 0.5);
+        }
+
+        .race-card-top {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .race-portraits {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .race-portrait-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .race-portrait-frame {
+            width: 62px;
+            height: 62px;
+            border-radius: 6px;
+            border: 1px solid rgba(229, 184, 92, 0.35);
+            background: #141923;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .race-portrait-frame img {
+            width: 56px;
+            height: 56px;
+            display: block;
+            object-fit: contain;
+        }
+
+        .race-portrait-caption {
+            font-size: 10px;
+            font-family: "Inter", sans-serif;
+            color: #8b949e;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .race-title-block {
+            min-width: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .race-name-row {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .race-name {
+            font-family: "Cinzel", serif;
+            font-size: 19px;
+            font-weight: 700;
+            color: var(--ds-gold);
+            margin: 0;
+            letter-spacing: 0.4px;
+        }
+
+        .race-start-class {
+            font-family: "Inter", sans-serif;
+            font-size: 12px;
+            color: #8b949e;
+        }
+
+        .race-start-class strong {
+            color: #d2d9e0;
+            font-weight: 600;
+        }
+
+        .race-trait-line {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .race-trait {
+            font-family: "Inter", sans-serif;
+            font-size: 10.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 2px 7px;
+            border-radius: 3px;
+            background: rgba(229, 184, 92, 0.12);
+            border: 1px solid rgba(229, 184, 92, 0.32);
+            color: var(--ds-gold);
+        }
+
+        .race-stats-box {
+            background: #080a0e;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 6px;
+            padding: 10px 12px;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 9px 12px;
+        }
+
+        .race-stat-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .race-stat-label {
+            font-family: "Inter", sans-serif;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #7d8590;
+            font-weight: 600;
+        }
+
+        .race-stat-val {
+            font-family: "Inter", sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: #e6edf3;
+        }
+
+        .race-stat-val.accent-gold { color: var(--ds-gold); }
+        .race-stat-val.accent-cyan { color: #79c0ff; }
+        .race-stat-val.accent-green { color: #56d364; }
+
+        .race-desc {
+            font-family: "Inter", sans-serif;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #c9d1d9;
+            margin: 0;
+        }
+
+        .race-desc strong {
+            color: #f0f6fc;
+        }
+
+        .race-custom-strip {
+            margin-top: auto;
+            padding-top: 9px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            font-family: "Inter", sans-serif;
+            font-size: 11.5px;
+            color: #8b949e;
+        }
+
+        .races-compare-panel {
+            background: #0d1016;
+            border: 1px solid rgba(229, 184, 92, 0.22);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .races-compare-header {
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.02);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        }
+
+        .races-compare-title {
+            font-family: "Cinzel", serif;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--ds-gold);
+            margin: 0;
+        }
+
+        .races-table-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .races-compare-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: "Inter", sans-serif;
+            font-size: 12.5px;
+            min-width: 680px;
+        }
+
+        .races-compare-table th {
+            text-align: left;
+            padding: 9px 14px;
+            font-size: 10.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #8b949e;
+            background: #080a0e;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            white-space: nowrap;
+        }
+
+        .races-compare-table td {
+            padding: 9px 14px;
+            color: #c9d1d9;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            vertical-align: middle;
+        }
+
+        .races-compare-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .races-td-name {
+            font-family: "Cinzel", serif;
+            font-weight: 700;
+            color: #f0f6fc;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            white-space: nowrap;
+        }
+
+        .races-td-name img {
+            width: 26px;
+            height: 26px;
+            border-radius: 4px;
+            border: 1px solid rgba(229, 184, 92, 0.3);
+            background: #141923;
+            object-fit: contain;
+        }
+
+        @media (max-width: 960px) {
+            .races-grid {
+                grid-template-columns: 1fr;
+            }
+        }
         .abilities-hero-panel {
             padding: 24px;
             background: linear-gradient(180deg, rgba(24, 29, 38, 0.7) 0%, rgba(14, 17, 22, 0.85) 100%);
@@ -3999,9 +4309,10 @@
             .wiki-section-tabs {
                 width: 100%;
                 gap: 8px;
+                flex-wrap: wrap;
             }
             .wiki-section-tab {
-                flex: 1 1 0;
+                flex: 1 1 calc(50% - 6px);
                 justify-content: center;
                 padding: 8px 10px;
                 font-size: 12px;
@@ -4011,6 +4322,36 @@
             .wiki-section-tab .wiki-tab-icon {
                 width: 16px;
                 height: 16px;
+            }
+
+            .races-intro-bar {
+                padding: 14px 12px;
+            }
+            .races-content-wrap {
+                padding: 14px 12px 20px;
+                gap: 16px;
+            }
+            .race-card {
+                padding: 14px;
+                gap: 10px;
+            }
+            .race-card-top {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+            .race-portrait-frame {
+                width: 56px;
+                height: 56px;
+            }
+            .race-portrait-frame img {
+                width: 50px;
+                height: 50px;
+            }
+            .race-stats-box {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                padding: 9px 10px;
+                gap: 8px 10px;
             }
 
             .abilities-hero-panel {
@@ -5087,6 +5428,16 @@
         .gm-chat-target {
             color: #d8b4fe;
             font-weight: 600;
+        }
+
+        .gm-chat-name-link {
+            cursor: pointer;
+            transition: opacity 0.15s ease, text-decoration-color 0.15s ease;
+        }
+
+        .gm-chat-name-link:hover {
+            text-decoration: underline;
+            opacity: 0.9;
         }
 
         .gm-chat-empty {
@@ -7276,17 +7627,21 @@ select.wiki-select::picker-icon {
                     <div class="card-header wiki-header">
                         <div class="card-title-group">
                             <img src="/static/wiki_icons/gui/scroll.png?v=4" class="nav-icon" style="width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 0 3px rgba(229, 184, 92, 0.45));" alt="Wiki">
-                            <div class="server-name" id="wiki-header-title">Wiki · Items</div>
+                            <div class="server-name" id="wiki-header-title">Wiki · Races</div>
                         </div>
                         <div class="header-adventurers" id="wiki-header-count-box">
-                            Items: <span class="count-highlight" id="wiki-count-total">0</span>
+                            Races: <span class="count-highlight">5</span>
                         </div>
                     </div>
 
-                    <!-- WIKI SECTION SELECTOR (Items vs Character Abilities) -->
+                    <!-- WIKI SECTION SELECTOR (Races, Items, Monsters, Character Abilities) -->
                     <div class="wiki-section-nav">
                         <div class="wiki-section-tabs">
-                            <button class="wiki-section-tab active" id="wiki-tab-items" onclick="switchWikiSection('items')">
+                            <button class="wiki-section-tab active" id="wiki-tab-races" onclick="switchWikiSection('races')">
+                                <img src="/static/wiki_races/human_male.png?v=3" class="wiki-tab-icon" alt="Races">
+                                <span class="wiki-tab-title">Races</span>
+                            </button>
+                            <button class="wiki-section-tab" id="wiki-tab-items" onclick="switchWikiSection('items')">
                                 <img src="/static/wiki_icons/gui/wiki_tab_items.png?v=2" class="wiki-tab-icon" alt="Items">
                                 <span class="wiki-tab-title">Items</span>
                             </button>
@@ -7301,8 +7656,370 @@ select.wiki-select::picker-icon {
                         </div>
                     </div>
 
+                    <!-- WIKI SUBVIEW: PLAYABLE RACES -->
+                    <div id="wiki-races-section" class="wiki-subview">
+                        <div class="races-intro-bar">
+                            <p class="races-intro-text">
+                                Dungeon Siege has no fixed classes. Any race can level Melee, Ranged, Nature Magic, or Combat Magic freely, and every new character starts at Level 0 with the same stats, speed, and starter gear (Simple Dagger, Light Leather Boots, Apprentice Spellbook). Races differ in base armor, character and weapon size, auto-engage range, starting title, and appearance options.
+                            </p>
+                            <div class="races-shared-strip">
+                                <span><strong>Starting Stats:</strong> 10 STR / 10 DEX / 10 INT</span>
+                                <span><strong>Vitals:</strong> 49 HP / 30 MP (Regen: 1 HP/4s, 1 MP/3s)</span>
+                                <span><strong>Starting Gold &amp; Pack:</strong> 80g · 4×13 (52 slots)</span>
+                                <span><strong>Attack Speed (All Races):</strong> 1H 0.83s · Bow 1.00s · 2H/Staff 1.25s · Minigun 0.125s</span>
+                            </div>
+                        </div>
+
+                        <div class="races-content-wrap">
+                            <div class="races-grid">
+                                <!-- HUMAN -->
+                                <article class="race-card">
+                                    <div class="race-card-top">
+                                        <div class="race-portraits">
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/human_male.png?v=3" alt="Human Male"></div>
+                                                <span class="race-portrait-caption">Male</span>
+                                            </div>
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/human_female.png?v=3" alt="Human Female"></div>
+                                                <span class="race-portrait-caption">Female</span>
+                                            </div>
+                                        </div>
+                                        <div class="race-title-block">
+                                            <div class="race-name-row">
+                                                <h3 class="race-name">Human</h3>
+                                                <span class="race-start-class">Starting Title: <strong>Farmer</strong></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="race-stats-box">
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">STR / DEX / INT</span>
+                                            <span class="race-stat-val">10 / 10 / 10</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Base HP / MP</span>
+                                            <span class="race-stat-val">49 / 30</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Natural Armor</span>
+                                            <span class="race-stat-val">0</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Move Speed</span>
+                                            <span class="race-stat-val">4.5 m/s</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Model Scale</span>
+                                            <span class="race-stat-val">1.0×</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Auto-Engage</span>
+                                            <span class="race-stat-val">0.9m / 5.5m</span>
+                                        </div>
+                                    </div>
+                                    <p class="race-desc">
+                                        Default human character with the most face, hair, and head options. Female humans hold weapons at <strong>0.8×</strong> visual size (0.9× shields, 1.0× staves), while damage, reach, and attack speed are the same as male humans.
+                                    </p>
+                                    <div class="race-custom-strip">
+                                        10 Faces · 10 Hairstyles · 5 Heads · 11 Shirts (M) / 10 (F) · 9 Pants
+                                    </div>
+                                </article>
+
+                                <!-- DWARF -->
+                                <article class="race-card">
+                                    <div class="race-card-top">
+                                        <div class="race-portraits">
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/dwarf.png?v=3" alt="Dwarf"></div>
+                                                <span class="race-portrait-caption">Male</span>
+                                            </div>
+                                        </div>
+                                        <div class="race-title-block">
+                                            <div class="race-name-row">
+                                                <h3 class="race-name">Dwarf</h3>
+                                                <span class="race-start-class">Starting Title: <strong>Miner</strong></span>
+                                            </div>
+                                            <div class="race-trait-line">
+                                                <span class="race-trait">1.9m / 9m Auto-Engage</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="race-stats-box">
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">STR / DEX / INT</span>
+                                            <span class="race-stat-val">10 / 10 / 10</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Base HP / MP</span>
+                                            <span class="race-stat-val">49 / 30</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Natural Armor</span>
+                                            <span class="race-stat-val">0</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Move Speed</span>
+                                            <span class="race-stat-val">4.5 m/s</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Model Scale</span>
+                                            <span class="race-stat-val">1.0× (Stocky)</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Auto-Engage</span>
+                                            <span class="race-stat-val accent-green">1.9m / 9.0m</span>
+                                        </div>
+                                    </div>
+                                    <p class="race-desc">
+                                        Stocky bearded character with its own armor set and slightly smaller weapon scale (<strong>0.8×–0.9×</strong>). Dwarves move and attack at the same speed as humans, and have a longer auto-engage range (<strong>1.9m melee / 9.0m ranged</strong>) so they react to nearby enemies earlier.
+                                    </p>
+                                    <div class="race-custom-strip">
+                                        6 Faces &amp; Beards · 1 Head · 11 Shirts · 9 Pants
+                                    </div>
+                                </article>
+
+                                <!-- SKELETON -->
+                                <article class="race-card">
+                                    <div class="race-card-top">
+                                        <div class="race-portraits">
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/skeleton.png?v=3" alt="Skeleton"></div>
+                                                <span class="race-portrait-caption">Undead</span>
+                                            </div>
+                                        </div>
+                                        <div class="race-title-block">
+                                            <div class="race-name-row">
+                                                <h3 class="race-name">Skeleton</h3>
+                                                <span class="race-start-class">Starting Title: <strong>Corpse</strong></span>
+                                            </div>
+                                            <div class="race-trait-line">
+                                                <span class="race-trait">+3 Natural Armor</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="race-stats-box">
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">STR / DEX / INT</span>
+                                            <span class="race-stat-val">10 / 10 / 10</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Base HP / MP</span>
+                                            <span class="race-stat-val">49 / 30</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Natural Armor</span>
+                                            <span class="race-stat-val accent-cyan">+3</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Move Speed</span>
+                                            <span class="race-stat-val">4.5 m/s</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Model Scale</span>
+                                            <span class="race-stat-val">1.0×</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Auto-Engage</span>
+                                            <span class="race-stat-val">0.9m / 5.5m</span>
+                                        </div>
+                                    </div>
+                                    <p class="race-desc">
+                                        The only playable race with base armor (<strong>+3 Defense</strong> at Level 0). Has 3 bone texture options and no starter shirt or pants, though equipped armor and weapons still show on the model. Potions, shrines, and healing spells work normally.
+                                    </p>
+                                    <div class="race-custom-strip">
+                                        3 Bone Variants · 1 Head · Armor Only (No Shirts/Pants)
+                                    </div>
+                                </article>
+
+                                <!-- HALF-GIANT -->
+                                <article class="race-card">
+                                    <div class="race-card-top">
+                                        <div class="race-portraits">
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/halfgiant.png?v=3" alt="Half-Giant"></div>
+                                                <span class="race-portrait-caption">Male</span>
+                                            </div>
+                                        </div>
+                                        <div class="race-title-block">
+                                            <div class="race-name-row">
+                                                <h3 class="race-name">Half-Giant</h3>
+                                                <span class="race-start-class">Starting Title: <strong>Brute</strong></span>
+                                            </div>
+                                            <div class="race-trait-line">
+                                                <span class="race-trait">1.1× Scale</span>
+                                                <span class="race-trait">1.9m / 9m Auto-Engage</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="race-stats-box">
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">STR / DEX / INT</span>
+                                            <span class="race-stat-val">10 / 10 / 10</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Base HP / MP</span>
+                                            <span class="race-stat-val">49 / 30</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Natural Armor</span>
+                                            <span class="race-stat-val">0</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Move Speed</span>
+                                            <span class="race-stat-val">4.5 m/s</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Model Scale</span>
+                                            <span class="race-stat-val accent-gold">1.1×</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Auto-Engage</span>
+                                            <span class="race-stat-val accent-green">1.9m / 9.0m</span>
+                                        </div>
+                                    </div>
+                                    <p class="race-desc">
+                                        10% taller than other races (<strong>1.1× scale</strong>) with larger weapons (<strong>1.1×</strong> on 1H/bows/staves, up to <strong>1.3×</strong> on two-handed melee) and no speed penalty. Uses the same wider auto-engage range as Dwarves (<strong>1.9m melee / 9.0m ranged</strong>).
+                                    </p>
+                                    <div class="race-custom-strip">
+                                        7 War-Paint Faces · 1 Head · 10 Shirts · 9 Pants
+                                    </div>
+                                </article>
+
+                                <!-- UTRAEAN -->
+                                <article class="race-card">
+                                    <div class="race-card-top">
+                                        <div class="race-portraits">
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/utraean_male.png?v=3" alt="Utraean Male"></div>
+                                                <span class="race-portrait-caption">Male</span>
+                                            </div>
+                                            <div class="race-portrait-box">
+                                                <div class="race-portrait-frame"><img src="/static/wiki_races/utraean_female.png?v=3" alt="Utraean Female"></div>
+                                                <span class="race-portrait-caption">Female</span>
+                                            </div>
+                                        </div>
+                                        <div class="race-title-block">
+                                            <div class="race-name-row">
+                                                <h3 class="race-name">Utraean</h3>
+                                                <span class="race-start-class">Starting Title: <strong>Novice</strong></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="race-stats-box">
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">STR / DEX / INT</span>
+                                            <span class="race-stat-val">10 / 10 / 10</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Base HP / MP</span>
+                                            <span class="race-stat-val">49 / 30</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Natural Armor</span>
+                                            <span class="race-stat-val">0</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Move Speed</span>
+                                            <span class="race-stat-val">4.5 m/s</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Model Scale</span>
+                                            <span class="race-stat-val">1.0×</span>
+                                        </div>
+                                        <div class="race-stat-item">
+                                            <span class="race-stat-label">Auto-Engage</span>
+                                            <span class="race-stat-val">0.9m / 5.5m</span>
+                                        </div>
+                                    </div>
+                                    <p class="race-desc">
+                                        Pale-skinned Utraean characters with crimson, green, or violet face tattoos. Same stats, speed, and auto-engage range as Humans (including <strong>0.8×</strong> visual weapon scale on females), starting with the <strong>Novice</strong> title instead of Farmer.
+                                    </p>
+                                    <div class="race-custom-strip">
+                                        2 Faces (M) / 1 Face (F) · 1 Head (M) / 5 Heads (F) · 10 Shirts · 9 Pants
+                                    </div>
+                                </article>
+                            </div>
+
+                            <!-- SIDE-BY-SIDE COMPARISON TABLE -->
+                            <div class="races-compare-panel">
+                                <div class="races-compare-header">
+                                    <h3 class="races-compare-title">Race Comparison</h3>
+                                </div>
+                                <div class="races-table-scroll">
+                                    <table class="races-compare-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Race</th>
+                                                <th>Starting Title</th>
+                                                <th>Genders</th>
+                                                <th>Base Armor</th>
+                                                <th>Model Scale</th>
+                                                <th>Weapon Scale</th>
+                                                <th>Auto-Engage</th>
+                                                <th>Speed</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td><div class="races-td-name"><img src="/static/wiki_races/human_male.png?v=3" alt="">Human</div></td>
+                                                <td>Farmer</td>
+                                                <td>Male &amp; Female</td>
+                                                <td>0</td>
+                                                <td>1.0×</td>
+                                                <td>1.0× (M) / 0.8× (F)</td>
+                                                <td>0.9m / 5.5m</td>
+                                                <td>4.5 m/s</td>
+                                            </tr>
+                                            <tr>
+                                                <td><div class="races-td-name"><img src="/static/wiki_races/dwarf.png?v=3" alt="">Dwarf</div></td>
+                                                <td>Miner</td>
+                                                <td>Male</td>
+                                                <td>0</td>
+                                                <td>1.0× (Stocky)</td>
+                                                <td>0.8×–0.9×</td>
+                                                <td style="color:#56d364;font-weight:700;">1.9m / 9.0m</td>
+                                                <td>4.5 m/s</td>
+                                            </tr>
+                                            <tr>
+                                                <td><div class="races-td-name"><img src="/static/wiki_races/skeleton.png?v=3" alt="">Skeleton</div></td>
+                                                <td>Corpse</td>
+                                                <td>Undead</td>
+                                                <td style="color:#79c0ff;font-weight:700;">+3</td>
+                                                <td>1.0×</td>
+                                                <td>1.0×</td>
+                                                <td>0.9m / 5.5m</td>
+                                                <td>4.5 m/s</td>
+                                            </tr>
+                                            <tr>
+                                                <td><div class="races-td-name"><img src="/static/wiki_races/halfgiant.png?v=3" alt="">Half-Giant</div></td>
+                                                <td>Brute</td>
+                                                <td>Male</td>
+                                                <td>0</td>
+                                                <td style="color:var(--ds-gold);font-weight:700;">1.1×</td>
+                                                <td style="color:var(--ds-gold);font-weight:700;">1.1×–1.3×</td>
+                                                <td style="color:#56d364;font-weight:700;">1.9m / 9.0m</td>
+                                                <td>4.5 m/s</td>
+                                            </tr>
+                                            <tr>
+                                                <td><div class="races-td-name"><img src="/static/wiki_races/utraean_male.png?v=3" alt="">Utraean</div></td>
+                                                <td>Novice</td>
+                                                <td>Male &amp; Female</td>
+                                                <td>0</td>
+                                                <td>1.0×</td>
+                                                <td>1.0× (M) / 0.8× (F)</td>
+                                                <td>0.9m / 5.5m</td>
+                                                <td>4.5 m/s</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div><!-- /#wiki-races-section -->
+
                     <!-- WIKI SUBVIEW: ITEMS COMPENDIUM -->
-                    <div id="wiki-items-section" class="wiki-subview">
+                    <div id="wiki-items-section" class="wiki-subview" style="display: none;">
                     <!-- WIKI CONTROLS & FILTERS -->
                     <div class="wiki-toolbar">
                         <div class="wiki-search-row">
@@ -7468,11 +8185,6 @@ select.wiki-select::picker-icon {
                                 </div>
                             </div>
                             <div class="monster-filter-row">
-                                <select id="monster-filter-world" class="monster-select" onchange="onMonsterFilterChange()">
-                                    <option value="all">All Areas</option>
-                                    <option value="Utraean Peninsula">Utraean Peninsula</option>
-                                    <option value="Legends of Aranna">Legends of Aranna</option>
-                                </select>
                                 <select id="monster-filter-boss" class="monster-select" onchange="onMonsterFilterChange()">
                                     <option value="all">All Monsters</option>
                                     <option value="boss">Bosses &amp; Mini-Bosses</option>
@@ -7498,9 +8210,9 @@ select.wiki-select::picker-icon {
                         </div>
 
                         <div class="monster-content-wrap">
-                            <div id="monster-loading" class="wiki-loading-state" style="display: none;">
-                                <div class="gm-chat-spinner"></div>
-                                <span>Loading bestiary...</span>
+                            <div id="monster-loading" class="wiki-loading" style="display: none;">
+                                <div class="wiki-spinner"></div>
+                                <span>Loading monsters...</span>
                             </div>
                             <div id="monster-empty" class="gm-chat-empty" style="display: none;">No monsters match your search or filters.</div>
                             <div id="monster-grid" class="monster-grid"></div>
@@ -8156,9 +8868,8 @@ select.wiki-select::picker-icon {
                             </select>
                             <select class="gm-chat-select" id="gm-chat-channel" onchange="fetchGMChat()">
                                 <option value="all">All Channels</option>
-                                <option value="public">Public</option>
-                                <option value="whisper">Whispers / Private</option>
-                                <option value="lobby">Lobby</option>
+                                <option value="ingame">In-Game</option>
+                                <option value="whisper">Whispers</option>
                             </select>
                             <input type="text" class="gm-chat-search" id="gm-chat-search" placeholder="Search player or message..." oninput="scheduleGMChatFetch()">
                         </div>
@@ -9540,7 +10251,8 @@ select.wiki-select::picker-icon {
         const channel = (document.getElementById('gm-chat-channel') || {}).value || 'all';
         const q = ((document.getElementById('gm-chat-search') || {}).value || '').trim();
 
-        const params = new URLSearchParams({ shard, channel, days: '30', limit: '500' });
+        const apiChannel = channel === 'ingame' ? 'all' : channel;
+        const params = new URLSearchParams({ shard, channel: apiChannel, days: '30', limit: channel === 'ingame' ? '1000' : '500' });
         if (q) params.set('q', q);
 
         try {
@@ -9555,8 +10267,15 @@ select.wiki-select::picker-icon {
             }
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
-            const msgs = Array.isArray(data.messages) ? data.messages : [];
-            const total = typeof data.total === 'number' ? data.total : msgs.length;
+            let msgs = Array.isArray(data.messages) ? data.messages : [];
+            let total = typeof data.total === 'number' ? data.total : msgs.length;
+            if (channel === 'ingame') {
+                msgs = msgs.filter(m => {
+                    const c = (m.channel || 'public').toLowerCase();
+                    return c !== 'whisper' && c !== 'lobby_whisper';
+                });
+                total = msgs.length;
+            }
 
             if (countEl) {
                 countEl.textContent = total === msgs.length
@@ -9576,23 +10295,26 @@ select.wiki-select::picker-icon {
 
                 const ch = (m.channel || 'public').toLowerCase();
                 const isWhisper = ch === 'whisper' || ch === 'lobby_whisper';
-                const chLabel = ch === 'whisper' ? 'WHISPER' : (ch === 'lobby_whisper' ? 'LOBBY WHISPER' : (ch === 'lobby' ? 'LOBBY' : 'PUBLIC'));
-                const chCls = isWhisper ? 'ch-whisper' : (ch === 'lobby' ? 'ch-lobby' : 'ch-public');
+                const chLabel = isWhisper ? 'WHISPER' : 'IN-GAME';
+                const chCls = isWhisper ? 'ch-whisper' : 'ch-lobby';
 
-                const sender = escapeHTML(m.sender || '');
-                const target = escapeHTML(m.target || '');
+                const rawSender = (m.sender || '').trim();
+                const cleanSender = isWhisper ? rawSender.replace(/\s+(tells|whispers\s+to)\s+you$/i, '').trim() : rawSender;
+                const rawTarget = (m.target || '').trim();
+                const sender = escapeHTML(cleanSender);
+                const target = escapeHTML(rawTarget);
                 const text = escapeHTML(m.message || m.raw || '');
 
                 let bodyHtml = '';
                 if (sender) {
-                    bodyHtml = `<span class="gm-chat-sender">${sender}</span>`;
+                    bodyHtml = `<span class="gm-chat-sender gm-chat-name-link" data-char="${sender}" onclick="openGMChatCharacter(this.dataset.char)" title="Open ${sender}'s Armory">${sender}</span>`;
                     if (isWhisper && target) {
-                        bodyHtml += ` <span class="gm-chat-target">&rarr; ${target}</span>`;
+                        bodyHtml += ` <span class="gm-chat-target">&rarr; <span class="gm-chat-name-link" data-char="${target}" onclick="openGMChatCharacter(this.dataset.char)" title="Open ${target}'s Armory">${target}</span></span>`;
                     }
                     bodyHtml += `: ${text}`;
                 } else {
                     if (isWhisper && target) {
-                        bodyHtml = `<span class="gm-chat-target">[&rarr; ${target}]</span> ${text}`;
+                        bodyHtml = `<span class="gm-chat-target">[&rarr; <span class="gm-chat-name-link" data-char="${target}" onclick="openGMChatCharacter(this.dataset.char)" title="Open ${target}'s Armory">${target}</span>]</span> ${text}`;
                     } else {
                         bodyHtml = text;
                     }
@@ -10027,6 +10749,35 @@ select.wiki-select::picker-icon {
     let armoryItemIndex = {};
     let armorySpellIndex = {};
 
+    let gmChatLadderCache = null;
+    let gmChatLadderFetchedAt = 0;
+
+    async function openGMChatCharacter(charName) {
+        const needle = (charName || '').trim().toLowerCase();
+        if (!needle) return;
+        const now = Date.now();
+        if (!gmChatLadderCache || (now - gmChatLadderFetchedAt) > 60000) {
+            try {
+                const res = await fetch('/api/ladder', { cache: 'no-store' });
+                if (res.ok) {
+                    const data = await res.json();
+                    gmChatLadderCache = Array.isArray(data) ? data : (Array.isArray(data.characters) ? data.characters : []);
+                    gmChatLadderFetchedAt = now;
+                }
+            } catch (_) {}
+        }
+        const list = Array.isArray(gmChatLadderCache) ? gmChatLadderCache : [];
+        let match = list.find(c => (c.character_name || '').trim().toLowerCase() === needle);
+        if (!match) {
+            match = list.find(c => (c.account_name || '').trim().toLowerCase() === needle);
+        }
+        if (match && match.account_name && match.character_name) {
+            openCharacterArmory(match.account_name, match.character_name, true);
+            return;
+        }
+        showAdminToast(`No Armory profile found for "${charName}".`);
+    }
+
     function openCharacterArmory(account, name, pushHistory = true) {
         if (!account || !name) return;
         if (canBrowseArmory() && currentActiveView && currentActiveView !== 'character') {
@@ -10425,7 +11176,7 @@ select.wiki-select::picker-icon {
                 openAdminModal();
                 return;
             }
-            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki' };
+            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
             const errBackDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
             const errBackBtn = `<div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[errBackDest] || 'Home')}</button></div>`;
             if (!res.ok) {
@@ -10446,7 +11197,7 @@ select.wiki-select::picker-icon {
             renderArmoryProfile(prof);
         } catch (err) {
             if (seq !== armoryFetchSeq) return;
-            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki' };
+            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
             const errBackDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
             root.innerHTML = `
                 <div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[errBackDest] || 'Home')}</button></div>
@@ -10474,7 +11225,7 @@ select.wiki-select::picker-icon {
         const cs = prof.combat_stats || {};
 
         // 1. Top Action Bar (direct links return to Home; in-app navigation returns to originating view)
-        const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki' };
+        const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
         const backDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
         const backBtnHtml = `<button type="button" class="armory-topbar-btn" id="armory-back-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[backDest] || 'Home')}</button>`;
 
@@ -10946,7 +11697,7 @@ select.wiki-select::picker-icon {
     const WIKI_PAGE_SIZE = 48;
     let wikiListenersBound = false;
     let wikiSearchDebounce = null;
-    let currentWikiSection = "items";
+    let currentWikiSection = "races";
     let currentSimLevel = 30;
 
     // Synchronously restore cached auth state from localStorage to prevent flash of unauthed/redirect
@@ -11011,23 +11762,30 @@ select.wiki-select::picker-icon {
 
     function switchWikiSection(section) {
         currentWikiSection = section;
+        const tabRaces = document.getElementById("wiki-tab-races");
         const tabItems = document.getElementById("wiki-tab-items");
         const tabMonsters = document.getElementById("wiki-tab-monsters");
         const tabAbilities = document.getElementById("wiki-tab-abilities");
+        const secRaces = document.getElementById("wiki-races-section");
         const secItems = document.getElementById("wiki-items-section");
         const secMonsters = document.getElementById("wiki-monsters-section");
         const secAbilities = document.getElementById("wiki-abilities-section");
         const headerTitle = document.getElementById("wiki-header-title");
         const headerCount = document.getElementById("wiki-header-count-box");
 
+        if (tabRaces) tabRaces.classList.toggle("active", section === "races");
         if (tabItems) tabItems.classList.toggle("active", section === "items");
         if (tabMonsters) tabMonsters.classList.toggle("active", section === "monsters");
         if (tabAbilities) tabAbilities.classList.toggle("active", section === "abilities");
+        if (secRaces) secRaces.style.display = section === "races" ? "block" : "none";
         if (secItems) secItems.style.display = section === "items" ? "block" : "none";
         if (secMonsters) secMonsters.style.display = section === "monsters" ? "block" : "none";
         if (secAbilities) secAbilities.style.display = section === "abilities" ? "block" : "none";
 
-        if (section === "abilities") {
+        if (section === "races") {
+            if (headerTitle) headerTitle.innerText = "Wiki \u00b7 Races";
+            if (headerCount) headerCount.innerHTML = 'Races: <span class="count-highlight">5</span>';
+        } else if (section === "abilities") {
             if (headerTitle) headerTitle.innerText = "Wiki \u00b7 Character Abilities";
             if (headerCount) headerCount.innerHTML = 'Abilities: <span class="count-highlight">4</span>';
             setAbilityLevel(30);
@@ -11067,7 +11825,7 @@ select.wiki-select::picker-icon {
             renderMonsters();
         } catch (err) {
             if (emptyEl) {
-                emptyEl.textContent = "Failed to load bestiary: " + (err.message || err);
+                emptyEl.textContent = "Failed to load monsters: " + (err.message || err);
                 emptyEl.style.display = "block";
             }
         } finally {
@@ -11083,13 +11841,11 @@ select.wiki-select::picker-icon {
 
     function getFilteredMonsters() {
         const q = ((document.getElementById("monster-search-input") || {}).value || "").trim().toLowerCase();
-        const worldF = (document.getElementById("monster-filter-world") || {}).value || "all";
         const bossF = (document.getElementById("monster-filter-boss") || {}).value || "all";
         const styleF = (document.getElementById("monster-filter-style") || {}).value || "all";
         const sortF = (document.getElementById("monster-sort") || {}).value || "xp_desc";
 
         let list = wikiMonsters.filter(m => {
-            if (worldF !== "all" && m.world !== worldF && m.world !== "Both") return false;
             if (bossF === "boss" && !m.is_boss) return false;
             if (bossF === "regular" && m.is_boss) return false;
             if (styleF !== "all" && m.attack_type !== styleF) return false;
@@ -11146,14 +11902,12 @@ select.wiki-select::picker-icon {
                 : "-";
             const dmgText = m.damage_max > 0 ? `${m.damage_min}-${m.damage_max}` : "-";
             const regText = (m.regions || []).slice(0, 3).join(", ") + ((m.regions || []).length > 3 ? ` +${m.regions.length - 3}` : "");
-            const isLoA = m.world === "Legends of Aranna" || m.world === "Both";
 
             return `<div class="monster-card${m.is_boss ? ' is-boss' : ''}" onclick="openMonsterModal('${escapeHTML(m.template)}')">`
                 + `<div class="monster-card-header">`
                 +   `<div class="monster-name">${escapeHTML(m.name)}</div>`
                 +   `<div class="monster-badges">`
                 +     (m.is_boss ? `<span class="monster-badge monster-badge-boss">Boss</span>` : ``)
-                +     (isLoA ? `<span class="monster-badge monster-badge-loa">LoA</span>` : ``)
                 +     `<span class="monster-badge monster-badge-style">${escapeHTML(m.attack_type || 'Melee')}</span>`
                 +   `</div>`
                 + `</div>`
@@ -11201,7 +11955,6 @@ select.wiki-select::picker-icon {
             ? (m.pcontent_min === m.pcontent_max ? String(m.pcontent_max) : `${m.pcontent_min} - ${m.pcontent_max}`)
             : "None";
         const dmgText = m.damage_max > 0 ? `${m.damage_min} - ${m.damage_max}` : "-";
-        const isLoA = m.world === "Legends of Aranna" || m.world === "Both";
 
         const skillsArr = Object.entries(m.skills || {});
         const skillsHtml = skillsArr.length
@@ -11237,7 +11990,6 @@ select.wiki-select::picker-icon {
         body.innerHTML = `<div class="monster-modal-title">${escapeHTML(m.name)}</div>`
             + `<div class="monster-modal-sub">`
             +   (m.is_boss ? `<span class="monster-badge monster-badge-boss">Boss / Mini-Boss</span>` : `<span class="monster-badge monster-badge-style">Regular</span>`)
-            +   (isLoA ? `<span class="monster-badge monster-badge-loa">${escapeHTML(m.world)}</span>` : `<span class="monster-badge monster-badge-style">${escapeHTML(m.world)}</span>`)
             +   `<span class="monster-badge monster-badge-style">${escapeHTML(m.attack_type || 'Melee')}</span>`
             + `</div>`
             + `<div class="monster-modal-grid">`
