@@ -812,6 +812,16 @@ def _rewire_clockroom_elevator(txt: str) -> str:
         "\"map_expansion_a1_r2_dp_down\"",
         "\"map_expansion_default_interior_dp_down\"",
     )
+    out = re.sub(
+        r'(location1_moving_to_lv1_actioninfo\s*=\s*")[^"]*(";)',
+        r'\g<1>map_expansion_default_interior_dp_down;0x000000B8,1,-1,-1,in;0x000000B7,69,-1,-1,in\2',
+        out,
+    )
+    out = re.sub(
+        r'(location2_moving_to_lv1_actioninfo\s*=\s*")[^"]*(";)',
+        r'\g<1>map_expansion_default_interior_dp_down;0x000000B7,1,-1,-1,in;0x000000B6,2,-1,-1,in\2',
+        out,
+    )
     return out
 
 
@@ -963,8 +973,8 @@ def _patch_fortress_region(
         target_pit_guid=0x82AB747C,
         target_pad_guid=0x3E9D518D,
         other_elevator_scid=CLOCKROOM_DP_SCID,
-        loc1_down_actioninfo="map_expansion_default_interior_dp_down",
-        loc2_down_actioninfo="map_expansion_default_interior_dp_down",
+        loc1_down_actioninfo="map_expansion_default_interior_dp_down;0x000000B7,1,-1,-1,in;0x000000B6,2,-1,-1,in",
+        loc2_down_actioninfo="map_expansion_default_interior_dp_down;0x000000B8,1,-1,-1,in;0x000000B7,69,-1,-1,in",
         world_location="neener_emporium",
         mood_name="map_expansion_a8_r2_fortressgoblin",
         update_map_marker_scid=0x0B2004A5,
@@ -1186,6 +1196,111 @@ def _patch_loa_location_triggers(files: Dict[str, bytes]) -> None:
             files[sp_key] = txt.encode("latin1")
 
 
+# Client-side fade_nodes(..., "in") recovery triggers so leaving an elevator-faded
+# LoA region via Displacer Pad / Town Portal / death respawn never leaves that region
+# permanently faded to black upon returning.
+_LOA_FADE_IN_UPDATES: Tuple[Tuple[str, int, Tuple[float, float, float], Tuple[Tuple[int, int], ...]], ...] = (
+    # Ramparts & Secret Cave (faded out:black by a8_r2_fortress 0x0B2004C3)
+    ("a8_r1_ramparts",      0x0B000008, (0.5, 2.5, 3.0),   ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r1_ramparts",      0x0B000480, (30.0, 2.5, 1.5),  ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r1_ramparts",      0x0B000F01, (3.0, 2.1, 1.5),   ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r1b_secretcave",   0x0B100F01, (3.0, 2.5, 1.5),   ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r1b_secretcave",   0x0B100F02, (2.0, 2.5, 2.0),   ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r2_fortress",      0x0B2004A3, (0.5, 2.0, 4.0),   ((0x000000B0, 1), (0x000000B1, 1))),
+    ("a8_r2_fortress",      0x0B200166, (0.5, 2.5, 4.0),   ((0x000000B0, 1), (0x000000B1, 1))),
+    # Neener's Emporium hub (returning via Displacer Pad / Town Portal / respawn)
+    ("a8_r2_fortress",      0x0B200B05, (2.5, 0.45, 2.5),  ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200B25, (2.5, 0.45, 2.5),  ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200F01, (3.0, 3.0, 3.0),   ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200F02, (3.0, 3.0, 3.0),   ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200F03, (2.5, 3.0, 2.5),   ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200F04, (2.5, 3.0, 2.5),   ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a8_r2_fortress",      0x0B200F05, (6.0, 4.0, 6.0),   ((0x000000B6, 2), (0x000000B7, 1))),
+    # Great Clock Tunnels & Halls (faded out:black by Disco Krug elevator 0x0B600314 & Clockroom elevator 0x0B70002E)
+    ("a9_r1_mesa",          0x0B5000AB, (3.0, 2.1, 0.25),  ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a9_r2_cave",          0x0B600161, (0.5, 2.5, 6.0),   ((0x000000B6, 2), (0x000000B7, 1))),
+    ("a9_r2_cave",          0x0B60015D, (0.5, 2.5, 6.0),   ((0x000000B7, 1),)),
+    ("a9_r2a_clockdungeon", 0x0B700F01, (2.0, 2.5, 2.0),   ((0x000000B7, 1),)),
+    # Shadowjumper's Clockroom (faded out:black by 0x0B700311 / 0x0B700222 / elevator 0x0B70002E going up)
+    ("a9_r3_clockroom",     0x0B8002A0, (2.5, 0.45, 2.5),  ((0x000000B8, 1), (0x000000B7, 69))),
+    ("a9_r3_clockroom",     0x0B800F01, (2.0, 2.5, 2.0),   ((0x000000B8, 1), (0x000000B7, 69))),
+)
+
+
+def _format_fade_in_subtrigger(
+    box: Tuple[float, float, float],
+    targets: Tuple[Tuple[int, int], ...],
+) -> str:
+    """Format one client-side on_every_enter fade_nodes(..., \"in\") sub-trigger."""
+    bx, by, bz = box
+    lines = ["\t\t\t[*]", "\t\t\t{"]
+    for reg_guid, sec in targets:
+        lines.append(f"\t\t\t\taction* = fade_nodes(0x{reg_guid:08X},{sec},-1,-1,\"in\");")
+    lines.extend([
+        "\t\t\t  b can_self_destruct = true;",
+        f"\t\t\t\tcondition* = party_member_within_bounding_box({bx:.6f},{by:.6f},{bz:.6f},\"on_every_enter\");",
+        "\t\t\t  f delay = 0.000000;",
+        "\t\t\t  b flip_flop = false;",
+        "\t\t\t  b multi_player = true;",
+        "\t\t\t  b no_trig_bits = false;",
+        "\t\t\t\toccupants_group = ;",
+        "\t\t\t  f reset_duration = 0.000000;",
+        "\t\t\t  b single_player = true;",
+        "\t\t\t  b single_shot = false;",
+        "\t\t\t  b start_active = true;",
+        "\t\t\t}",
+    ])
+    return "\r\n".join(lines)
+
+
+def _append_subtrigger(blk: str, sub: str) -> str:
+    """Append a [*] sub-trigger block inside [instance_triggers] of a trigger block."""
+    it_matches = extract_blocks(blk, r"\[instance_triggers\]")
+    if len(it_matches) != 1:
+        raise RuntimeError(f"Expected 1 [instance_triggers] in trigger block:\n{blk[:200]}")
+    _, _, it_end, _ = it_matches[0]
+    close_idx = it_end - 1
+    payload = sub + "\r\n\t\t"
+    prefix = blk[:close_idx]
+    if not prefix.endswith("\n"):
+        payload = "\r\n" + payload
+    return prefix + payload + blk[close_idx:]
+
+
+def _patch_loa_fade_in_triggers(files: Dict[str, bytes]) -> None:
+    """Append client-side fade_nodes(..., \"in\") recovery sub-triggers across all 3 difficulties."""
+    by_reg: Dict[str, Dict[int, Tuple[Tuple[float, float, float], Tuple[Tuple[int, int], ...]]]] = {}
+    for reg, scid, box, targets in _LOA_FADE_IN_UPDATES:
+        by_reg.setdefault(reg, {})[scid] = (box, targets)
+
+    hdr_rx = r"\[t:trigger_[^\],]+,n:(0x[0-9a-fA-F]+)\]"
+    for reg, scid_map in sorted(by_reg.items()):
+        for diff in DIFFS:
+            sp_key = f"world/maps/multiplayer_world/regions/{reg}/objects/{diff}/special.gas"
+            txt = files[sp_key].decode("latin1")
+            found: Set[int] = set()
+            parts: List[str] = []
+            pos = 0
+            for m, b_start, b_end, blk in extract_blocks(txt, hdr_rx):
+                sc = int(m.group(1), 16)
+                parts.append(txt[pos:b_start])
+                if sc in scid_map:
+                    box, targets = scid_map[sc]
+                    parts.append(_append_subtrigger(blk, _format_fade_in_subtrigger(box, targets)))
+                    found.add(sc)
+                else:
+                    parts.append(blk)
+                pos = b_end
+            parts.append(txt[pos:])
+            missing = set(scid_map) - found
+            if missing:
+                raise RuntimeError(
+                    f"Missing expected fade-in trigger SCID(s) in {reg}/{diff}: "
+                    + ", ".join(f"0x{s:08X}" for s in sorted(missing))
+                )
+            files[sp_key] = "".join(parts).encode("latin1")
+
+
 def _rewire_clockroom_trigger(text: str) -> str:
     """Anchor Clockroom Displacer trigger `0x0B8002A0` on static pit `0x82AB747C` (not moving pad)."""
     parts: List[str] = []
@@ -1283,6 +1398,7 @@ def generate_remapped_files(game_dir: str) -> Dict[str, bytes]:
         _patch_fortress_region(files, exp_tank, sno_idx, donor_lnc_map)
         _patch_oasis_files(files, mp_tank, sno_idx, donor_lnc_map)
         _patch_loa_location_triggers(files)
+        _patch_loa_fade_in_triggers(files)
         return files
     finally:
         for tk in tanks:
@@ -1291,7 +1407,9 @@ def generate_remapped_files(game_dir: str) -> Dict[str, bytes]:
 
 def _self_test() -> None:
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    game_dir = os.environ.get("DSLOA_GAME_DIR", root)
+    game_dir = os.path.join(root, "09-lab", "loa-test", "server-game")
+    if not os.path.exists(os.path.join(game_dir, "DSLOA", "Expansion.dsmap")):
+        game_dir = os.path.join(root, "01-client", "Dungeon Siege 1")
 
     tanks, mp_tank, exp_tank = _open_tanks(game_dir)
     try:
@@ -1405,6 +1523,15 @@ def _self_test() -> None:
             snc_dp = files[f"world/maps/multiplayer_world/regions/{reg_n}/index/{diff}/streamer_node_content_index.gas"].decode("latin1")
             assert re.search(rf"\bx\s+0x{pit_guid:08x}\s*=\s*0x{trig_scid:08x}\s*;", snc_dp, re.I)
             assert not re.search(rf"\bx\s+0x(?!{pit_guid:08x})[0-9a-f]+\s*=\s*0x{trig_scid:08x}\s*;", snc_dp, re.I)
+        # 5. Verify elevator-faded regions have fade_nodes(..., "in") recovery triggers
+        cave_sp = files[f"world/maps/multiplayer_world/regions/a9_r2_cave/objects/{diff}/special.gas"].decode("latin1")
+        assert 'fade_nodes(0x000000B7,1,-1,-1,"in")' in cave_sp, f"Missing a9_r2a fade-in on a9_r2_cave entrance in {diff}"
+        cd_sp = files[f"world/maps/multiplayer_world/regions/a9_r2a_clockdungeon/objects/{diff}/special.gas"].decode("latin1")
+        assert 'fade_nodes(0x000000B7,1,-1,-1,"in")' in cd_sp, f"Missing a9_r2a fade-in on shortcut entrance in {diff}"
+        cr_sp = files[f"world/maps/multiplayer_world/regions/a9_r3_clockroom/objects/{diff}/special.gas"].decode("latin1")
+        assert 'fade_nodes(0x000000B8,1,-1,-1,"in")' in cr_sp, f"Missing a9_r3 fade-in on clockroom entrance in {diff}"
+        assert '0x000000B7,1,-1,-1,in' in f_elv and '0x000000B7,1,-1,-1,in' in c_elv
+        assert '0x000000B8,1,-1,-1,in' in f_elv and '0x000000B8,1,-1,-1,in' in c_elv
 
     print(
         f"OK: {len(files)} region files remapped/patched across 11 regions "

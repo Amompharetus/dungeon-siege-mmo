@@ -583,8 +583,17 @@ def validate(game_dir: str, mod_path: str) -> None:
             mm_txt = mm_raw.decode("latin1")
             if 'GetBool( "in_area_nine" )' in mm_txt:
                 errors.append("dsx_mood_manager.skrit still uses global GameAuditor 'in_area_nine' (leaks sky flashing to UP)")
-            if 'WorldMap.GetRegionNameForNode' not in mm_txt or '"a9_r1_mesa"' not in mm_txt:
-                errors.append("dsx_mood_manager.skrit missing a9_r1_mesa region scoping in RandomizeWeather$")
+            if 'Mood.GetGoRequestedMood' not in mm_txt or '"a9_random_weather"' not in mm_txt:
+                errors.append("dsx_mood_manager.skrit missing a9_random_weather mood scoping in RandomizeWeather$")
+
+        # Verify elevator-faded LoA regions have fade_nodes(..., "in") recovery triggers
+        for diff in ("regular", "veteran", "elite"):
+            cave_sp = vfs.get(f"world/maps/multiplayer_world/regions/a9_r2_cave/objects/{diff}/special.gas")
+            if not cave_sp or 'fade_nodes(0x000000B7,1,-1,-1,"in")' not in cave_sp.decode("latin1"):
+                errors.append(f"a9_r2_cave/{diff}/special.gas missing fade_nodes(0x000000B7,1,-1,-1,\"in\") recovery")
+            cr_sp = vfs.get(f"world/maps/multiplayer_world/regions/a9_r3_clockroom/objects/{diff}/special.gas")
+            if not cr_sp or 'fade_nodes(0x000000B8,1,-1,-1,"in")' not in cr_sp.decode("latin1"):
+                errors.append(f"a9_r3_clockroom/{diff}/special.gas missing fade_nodes(0x000000B8,1,-1,-1,\"in\") recovery")
 
         q_txt = strip_gas_comments(vfs.get("world/maps/multiplayer_world/quests/quests.gas").decode("latin1"))
         if re.search(r"^\s*\[chapters\]", q_txt, re.I | re.M):
