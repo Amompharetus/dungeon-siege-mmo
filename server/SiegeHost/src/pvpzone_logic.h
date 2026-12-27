@@ -157,6 +157,18 @@ inline const char* PenName(int penId) {
     }
 }
 
+// UTF-8 French animal pen names (used when French Language.dll locale 0x0C is active).
+inline const char* PenNameFr(int penId) {
+    switch (penId) {
+        case 1:  return "l'enclos d'Elddim";
+        case 2:  return "l'enclos de Meren";
+        case 3:  return "l'enclos \xC3\xA0 mules d'Hiroth";
+        case 4:  return "le p\xC3\xA2turage d'Hiroth";
+        case 5:  return "l'enclos \xC3\xA0 porcs d'Hiroth";
+        default: return "l'enclos JcJ";
+    }
+}
+
 inline bool CheckPenRule(uint8_t rule, float x, float z) {
     switch (rule) {
         case PR_INTERIOR:  return true;

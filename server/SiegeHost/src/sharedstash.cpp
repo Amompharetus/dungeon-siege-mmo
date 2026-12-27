@@ -469,6 +469,19 @@ std::string SanitizeFilename(const std::string& s) {
     return out.empty() ? "default" : out;
 }
 
+inline bool IsFrenchLocale() {
+    typedef uint16_t (__cdecl* GetLangFn)();
+    return (((GetLangFn)0x0042219F)() & 0x3FF) == 0x0C; // LANG_FRENCH (0x040C)
+}
+
+inline const char* StashTitleText() {
+    return IsFrenchLocale() ? "Coffre partag\xE9" : "Shared Stash";
+}
+
+inline const char* BackpackTitleText() {
+    return IsFrenchLocale() ? "Sac \xE0 dos" : "Backpack";
+}
+
 void SetStashUIText(const char* text) {
     void* w = eng::FindWindow("text_backpack", "DSX_backpack_ui");
     if (w && Readable(w, 0x1C0)) {
@@ -602,7 +615,7 @@ void OpenClientStashUI(void* hero, void* stashGo) {
     g_sharedStashActive = true;
     s_toggleBackpack(uiPartyMgr, 1, 0);
     g_suppressBackpackSfx = false;
-    SetStashUIText("Shared Stash");
+    SetStashUIText(StashTitleText());
 
     g_wasInventoryOpen = true;
     g_pendingOpenStash = false;
@@ -648,7 +661,7 @@ void CleanupClientStashUI() {
         }
     }
 
-    SetStashUIText("Backpack");
+    SetStashUIText(BackpackTitleText());
     g_lastTitleMode = 2;
     g_sharedStashActive = false;
     g_wasInventoryOpen = false;
@@ -1573,7 +1586,7 @@ extern "C" void __fastcall Hook_UIPartyManager_ToggleBackpack(void* uiPartyMgr, 
 
     if (g_sharedStashActive) {
         if (open != 0) {
-            SetStashUIText("Shared Stash");
+            SetStashUIText(StashTitleText());
             g_lastTitleMode = 1;
             g_lastTitleUpdate = GetTickCount();
         } else if (unk != 0) {
@@ -1667,6 +1680,15 @@ static const char* kMsgItemInStash      = "$MSG$The item was placed in Shared St
 static const char* kMsgWontFitBp        = "$MSG$This item will not fit in this backpack.\n";
 static const char* kMsgWontFitStash     = "$MSG$This item will not fit in Shared Stash.\n";
 
+static const char* kMsgBpInBp_Fr           = "$MSG$Vous ne pouvez pas placer un sac \xE0 dos dans un autre sac \xE0 dos.\n";
+static const char* kMsgBpInStash_Fr        = "$MSG$Vous ne pouvez pas placer un sac \xE0 dos dans le coffre partag\xE9.\n";
+static const char* kMsgOneOrMoreInBp_Fr    = "$MSG$Un ou plusieurs objets ont \xE9t\xE9 plac\xE9s dans un sac \xE0 dos.\n";
+static const char* kMsgOneOrMoreInStash_Fr = "$MSG$Un ou plusieurs objets ont \xE9t\xE9 plac\xE9s dans le coffre partag\xE9.\n";
+static const char* kMsgItemInBp_Fr         = "$MSG$L'objet a \xE9t\xE9 plac\xE9 dans un sac \xE0 dos.";
+static const char* kMsgItemInStash_Fr      = "$MSG$L'objet a \xE9t\xE9 plac\xE9 dans le coffre partag\xE9.";
+static const char* kMsgWontFitBp_Fr        = "$MSG$Cet objet ne rentre pas dans ce sac \xE0 dos.\n";
+static const char* kMsgWontFitStash_Fr     = "$MSG$Cet objet ne rentre pas dans le coffre partag\xE9.\n";
+
 static bool IsSharedStashDisplayed() {
     if (!g_sharedStashActive || g_localStashGoid == 0) return false;
     if (!eng::InterfaceVisible("DSX_backpack_ui")) return false;
@@ -1687,45 +1709,53 @@ static bool IsSharedStashDisplayed() {
 }
 
 extern "C" const char* __cdecl DetermineBackpackMsg_OneOrMore() {
-    return IsSharedStashDisplayed() ? kMsgOneOrMoreInStash : kMsgOneOrMoreInBp;
+    bool fr = IsFrenchLocale();
+    return IsSharedStashDisplayed() ? (fr ? kMsgOneOrMoreInStash_Fr : kMsgOneOrMoreInStash)
+                                    : (fr ? kMsgOneOrMoreInBp_Fr    : kMsgOneOrMoreInBp);
 }
 
 extern "C" const char* __cdecl DetermineBackpackMsg_ItemPlaced() {
-    return IsSharedStashDisplayed() ? kMsgItemInStash : kMsgItemInBp;
+    bool fr = IsFrenchLocale();
+    return IsSharedStashDisplayed() ? (fr ? kMsgItemInStash_Fr : kMsgItemInStash)
+                                    : (fr ? kMsgItemInBp_Fr    : kMsgItemInBp);
 }
 
 extern "C" const char* __cdecl DetermineBackpackMsg_WontFit() {
-    return IsSharedStashDisplayed() ? kMsgWontFitStash : kMsgWontFitBp;
+    bool fr = IsFrenchLocale();
+    return IsSharedStashDisplayed() ? (fr ? kMsgWontFitStash_Fr : kMsgWontFitStash)
+                                    : (fr ? kMsgWontFitBp_Fr    : kMsgWontFitBp);
 }
 
 extern "C" const char* __cdecl DetermineBackpackMsg_Drop(void* param2, void* param3) {
+    bool fr = IsFrenchLocale();
     if (g_sharedStashActive && g_localStashGoid != 0) {
         if (param2 && Readable(param2, 0x50)) {
             uint32_t goid2 = *(uint32_t*)((char*)param2 + 0x4C);
-            if (goid2 == g_localStashGoid) return kMsgBpInStash;
+            if (goid2 == g_localStashGoid) return fr ? kMsgBpInStash_Fr : kMsgBpInStash;
         }
         if (param3 && Readable(param3, 0x50)) {
             uint32_t goid3 = *(uint32_t*)((char*)param3 + 0x4C);
-            if (goid3 == g_localStashGoid) return kMsgBpInStash;
+            if (goid3 == g_localStashGoid) return fr ? kMsgBpInStash_Fr : kMsgBpInStash;
         }
         void* uiPartyMgr = *(void**)0x007ACF90;
         if (uiPartyMgr && Readable(uiPartyMgr, 0x1E8)) {
             uint32_t activeBpGoid = *(uint32_t*)((char*)uiPartyMgr + 0x1E0);
-            if (activeBpGoid == g_localStashGoid) return kMsgBpInStash;
+            if (activeBpGoid == g_localStashGoid) return fr ? kMsgBpInStash_Fr : kMsgBpInStash;
         }
     }
-    return kMsgBpInBp;
+    return fr ? kMsgBpInBp_Fr : kMsgBpInBp;
 }
 
 extern "C" const char* __cdecl DetermineBackpackMsg_Hover() {
+    bool fr = IsFrenchLocale();
     if (g_sharedStashActive && g_localStashGoid != 0) {
         void* uiPartyMgr = *(void**)0x007ACF90;
         if (uiPartyMgr && Readable(uiPartyMgr, 0x1E8)) {
             uint32_t activeBpGoid = *(uint32_t*)((char*)uiPartyMgr + 0x1E0);
-            if (activeBpGoid == g_localStashGoid) return kMsgBpInStash;
+            if (activeBpGoid == g_localStashGoid) return fr ? kMsgBpInStash_Fr : kMsgBpInStash;
         }
     }
-    return kMsgBpInBp;
+    return fr ? kMsgBpInBp_Fr : kMsgBpInBp;
 }
 
 extern "C" void Hook_PushBackpackMsg_Drop();
@@ -2918,7 +2948,7 @@ void SharedStash_Tick() {
             if (g_lastTitleMode != targetMode || (now - g_lastTitleUpdate >= 100)) {
                 g_lastTitleMode = targetMode;
                 g_lastTitleUpdate = now;
-                SetStashUIText(isStashWindow ? "Shared Stash" : "Backpack");
+                SetStashUIText(isStashWindow ? StashTitleText() : BackpackTitleText());
             }
         }
     }
@@ -3162,7 +3192,11 @@ bool SharedStash_TriggerOpen() {
         g_localStashGoid = 0;
         s_playVoice(hero, "order_out_of_mana", false);
         char buf[128];
-        snprintf(buf, sizeof(buf), "Shared Stash requires Uber level 30 (Current: %.1f).", uberLevel);
+        if (IsFrenchLocale()) {
+            snprintf(buf, sizeof(buf), "Le coffre partag\xE9 requiert le niveau Uber 30 (Actuel : %.1f).", uberLevel);
+        } else {
+            snprintf(buf, sizeof(buf), "Shared Stash requires Uber level 30 (Current: %.1f).", uberLevel);
+        }
         PrintGameChat(buf);
         return true;
     }
@@ -3171,7 +3205,9 @@ bool SharedStash_TriggerOpen() {
     if (!IsHeroInTown(hero, &curLoc, &curGrp)) {
         g_pendingOpenStash = false;
         s_playVoice(hero, "order_out_of_mana", false);
-        PrintGameChat("Shared Stash can only be opened in a town.");
+        PrintGameChat(IsFrenchLocale()
+            ? "Le coffre partag\xE9 ne peut \xEAtre ouvert qu'en ville."
+            : "Shared Stash can only be opened in a town.");
         Log("SharedStash: blocked open outside town (hero 0x%08lX loc=%u group=%u)", heroGoid, curLoc, curGrp);
         return true;
     }

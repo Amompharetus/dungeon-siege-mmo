@@ -74,7 +74,54 @@ __asm__(
     "  jmp *%eax\n"
 );
 
+extern "C" void Hook_LocMgr_TranslateA_Recurse();
+__asm__(
+    ".text\n"
+    ".globl _Hook_LocMgr_TranslateA_Recurse\n"
+    "_Hook_LocMgr_TranslateA_Recurse:\n"
+    "  pushl 4(%esp)\n"
+    "  movl $0x0042F1F4, %eax\n"
+    "  call *%eax\n"
+    "  cmpl -4(%ebp), %eax\n"
+    "  jne 1f\n"
+    "  movl 8(%ebp), %eax\n"
+    "1:\n"
+    "  ret $4\n"
+);
+
+// Guard Enchantment::Update (0x005B04CB) against NULL Go* when a set-item enchantment's
+// source item was deleted before the enchanted actor finishes fading out (e.g. unsummoned clone).
+extern "C" void Hook_Enchantment_ItemLookup();
+__asm__(
+    ".text\n"
+    ".globl _Hook_Enchantment_ItemLookup\n"
+    "_Hook_Enchantment_ItemLookup:\n"
+    "  movl $0x005207E1, %eax\n"
+    "  call *%eax\n"
+    "  testl %eax, %eax\n"
+    "  jz 1f\n"
+    "  movl 4(%eax), %eax\n"
+    "  testl %eax, %eax\n"
+    "  jz 1f\n"
+    "  movl $0x005B04D3, %ecx\n"
+    "  jmp *%ecx\n"
+    "1:\n"
+    "  addl $4, %esp\n"
+    "  movl $0x005B055F, %ecx\n"
+    "  jmp *%ecx\n"
+);
+
 namespace {
+
+inline bool IsFrenchLocale() {
+    typedef uint16_t (__cdecl* GetLangFn)();
+    return (((GetLangFn)0x0042219F)() & 0x3FF) == 0x0C; // LANG_FRENCH (0x040C)
+}
+
+inline UINT EngineCodePage() {
+    UINT cp = *(const UINT*)0x007A9DF8;
+    return cp ? cp : CP_ACP;
+}
 
 struct SiegePos {
     float x;
@@ -143,16 +190,18 @@ const auto WorldMessage_Send           = (void(__thiscall*)(void* msg, int flags
 struct PowerDef {
     char keyChar;
     const char* name;
+    const char* nameFr;
     const char* statKey;
     const char* statDisplay;
+    const char* statDisplayFr;
     float reqLevel;
 };
 
 PowerDef g_powers[4] = {
-    { 'Q', "Whirling Cleave",  "melee",        "Melee",        30.0f },
-    { 'W', "Shrapnel Blast",   "ranged",       "Ranged",       30.0f },
-    { 'E', "Aegis of Renewal", "nature magic", "Nature Magic", 30.0f },
-    { 'R', "Flame Nova",       "combat magic", "Combat Magic", 30.0f }
+    { 'Q', "Whirling Cleave",  "Entaille tourbillonnante", "melee",        "Melee",        "Corps \xE0 corps",     30.0f },
+    { 'W', "Shrapnel Blast",   "Salve d'\xE9""clats",      "ranged",       "Ranged",       "Combat \xE0 distance", 30.0f },
+    { 'E', "Aegis of Renewal", "\xC9gide de renouveau",    "nature magic", "Nature Magic", "Magie naturelle",      30.0f },
+    { 'R', "Flame Nova",       "Nova de flammes",          "combat magic", "Combat Magic", "Magie de guerre",      30.0f }
 };
 
 abilitycd::CooldownTracker g_clientAbilityCd;
@@ -1122,6 +1171,165 @@ void CharacterAbilities_SetDirectPlay(void* dpClient, void* dpServer) {
     if (dpServer) g_dp8Server = dpServer;
 }
 
+// ---- Dual-School Summon & Orb UI Hooks (1 Nature + 1 Combat summon & orb slots) ----
+static bool IsDualSlotStateName(const char* stateName) {
+    if (!stateName || !Readable(stateName, 1)) return false;
+    return _stricmp(stateName, "Controlling_Nature") == 0 ||
+           _stricmp(stateName, "Controlling_Combat") == 0 ||
+           _stricmp(stateName, "Orb_spell_nature") == 0 ||
+           _stricmp(stateName, "Orb_spell_combat") == 0;
+}
+
+static void PrintUtf8GameChatThrottled(const char* utf8Text) {
+    if (!utf8Text || !*utf8Text) return;
+    void* uiMp = *(void**)0x007ACF94;
+    if (!uiMp || !Readable(uiMp, 0x20)) return;
+
+    struct GpWStr {
+        wchar_t* p{nullptr};
+        char alloc{0};
+        ~GpWStr() {
+            if (p) {
+                typedef void(__thiscall* DtorFn)(void*);
+                ((DtorFn)0x00402FD9)(this);
+            }
+        }
+    } wide;
+
+    typedef bool(__cdecl* ToUnicodeCpFn)(UINT codePage, void* out, const char* src, int len, bool append);
+    static const auto s_toUnicodeCp = (ToUnicodeCpFn)0x004123A5;
+    if (!s_toUnicodeCp(CP_UTF8, &wide, utf8Text, -1, false) || !wide.p || !*wide.p) return;
+
+    if (!ChatFix_AllowGameMessageWide(wide.p)) return;
+
+    typedef void(__thiscall* ChatFn)(void* thisPtr, const void* str);
+    ((ChatFn)0x0048D2AA)(uiMp, &wide);
+}
+
+static void PrintDualSlotBlockedMessage(void* heroGo, const char* stateName) {
+    if (!stateName) return;
+    const wchar_t* heroNameW = L"Hero";
+    if (heroGo && Readable(heroGo, 0x20)) {
+        void* common = *(void**)((char*)heroGo + 0x10);
+        if (common && Readable(common, 0x18)) {
+            const wchar_t* const* namePtr = *(const wchar_t* const**)((char*)common + 0x14);
+            if (namePtr && Readable(namePtr, sizeof(void*)) && *namePtr &&
+                Readable(*namePtr, sizeof(wchar_t)) && **namePtr) {
+                heroNameW = *namePtr;
+            }
+        }
+    }
+
+    char heroUtf8[128] = "Hero";
+    int n = WideCharToMultiByte(CP_UTF8, 0, heroNameW, -1, heroUtf8, (int)sizeof(heroUtf8) - 1, nullptr, nullptr);
+    if (n <= 1) strcpy(heroUtf8, "Hero");
+    heroUtf8[sizeof(heroUtf8) - 1] = '\0';
+
+    bool fr = IsFrenchLocale();
+    const char* fmt = nullptr;
+    if (_stricmp(stateName, "Controlling_Nature") == 0) {
+        fmt = fr ? "%s ne peut contr\xC3\xB4" "ler qu'une seule cr\xC3\xA9" "ature de magie naturelle \xC3\xA0 la fois."
+                 : "%s can only control one Nature Magic creature at a time.";
+    } else if (_stricmp(stateName, "Controlling_Combat") == 0) {
+        fmt = fr ? "%s ne peut contr\xC3\xB4" "ler qu'une seule cr\xC3\xA9" "ature de magie de guerre \xC3\xA0 la fois."
+                 : "%s can only control one Combat Magic creature at a time.";
+    } else if (_stricmp(stateName, "Orb_spell_nature") == 0) {
+        fmt = fr ? "%s ne peut maintenir qu'un seul orbe de magie naturelle \xC3\xA0 la fois."
+                 : "%s can only maintain one Nature Magic orb at a time.";
+    } else if (_stricmp(stateName, "Orb_spell_combat") == 0) {
+        fmt = fr ? "%s ne peut maintenir qu'un seul orbe de magie de guerre \xC3\xA0 la fois."
+                 : "%s can only maintain one Combat Magic orb at a time.";
+    }
+    if (!fmt) return;
+
+    char msgUtf8[256];
+    snprintf(msgUtf8, sizeof(msgUtf8), fmt, heroUtf8);
+    PrintUtf8GameChatThrottled(msgUtf8);
+}
+
+// Terrain-click cast guard at 0x00510FE5 (UICommands::CastSpellAtPosition — all Summon spells).
+// Enforces strict 1 active summon per magic school (no replacement) and prints a localized DS1-style warning.
+extern "C" bool __fastcall Hook_UICastPos_HasBlockingState(void* actor, void* /*unused_edx*/, const char* stateName) {
+    typedef bool (__thiscall* HasStateFn)(const void*, const char*);
+    static const auto s_hasState = (HasStateFn)0x005BD57A;
+    if (!actor || !Readable(actor, 0x60)) return false;
+    bool has = s_hasState(actor, stateName);
+    if (has && IsDualSlotStateName(stateName)) {
+        void* heroGo = *(void**)((char*)actor + 0x04);
+        PrintDualSlotBlockedMessage(heroGo, stateName);
+    }
+    return has;
+}
+
+// Self-cast & target-click cast guard at 0x00510A7F (CastOnSelf) and 0x00510C5B (CastSpellOnGo) — all Orb spells.
+// Enforces strict 1 active orb per magic school (no replacement) and prints a localized DS1-style warning.
+extern "C" bool __fastcall Hook_UICast_IsCastableOn(void* goMagic, void* /*unused_edx*/, void* targetGo, bool checkMana) {
+    typedef bool (__thiscall* IsCastableOnFn)(void*, void*, bool);
+    typedef const eng::gpstring* (__thiscall* GetCasterStateNameFn)(const void*);
+    typedef bool (__thiscall* HasStateFn)(const void*, const char*);
+    static const auto s_isCastableOn = (IsCastableOnFn)0x005D6988;
+    static const auto s_getCsn       = (GetCasterStateNameFn)0x005D6079;
+    static const auto s_hasState     = (HasStateFn)0x005BD57A;
+
+    bool ok = s_isCastableOn(goMagic, targetGo, checkMana);
+    if (!ok || !goMagic || !Readable(goMagic, 0x30)) return ok;
+
+    const eng::gpstring* csnStr = s_getCsn(goMagic);
+    const char* csn = (csnStr && Readable(csnStr, 4) && csnStr->p && Readable(csnStr->p, 1)) ? csnStr->p : nullptr;
+    if (!csn || !IsDualSlotStateName(csn)) return true;
+
+    void* spellGo = *(void**)((char*)goMagic + 0x04);
+    if (!spellGo || !Readable(spellGo, 0x70)) return true;
+    void* casterGo = *(void**)((char*)spellGo + 0x6C);
+    for (int depth = 0; depth < 4 && casterGo && Readable(casterGo, 0x70) && *(void**)casterGo == nullptr; ++depth) {
+        casterGo = *(void**)((char*)casterGo + 0x6C);
+    }
+    if (!casterGo || !Readable(casterGo, 0x70)) return true;
+    void* actor = *(void**)casterGo;
+    if (!actor || !Readable(actor, 0x60)) return true;
+
+    if (s_hasState(actor, csn)) {
+        PrintDualSlotBlockedMessage(casterGo, csn);
+        return false;
+    }
+    return true;
+}
+
+extern "C" bool __fastcall Hook_UnsummonBtn_HasSummon(void* actor, void* /*unused_edx*/, const char* stateName) {
+    typedef bool (__thiscall* HasStateFn)(const void*, const char*);
+    static const auto s_hasState = (HasStateFn)0x005BD57A;
+    if (!actor || !Readable(actor, 0x60)) return false;
+    return s_hasState(actor, stateName) ||
+           s_hasState(actor, "Controlling_Nature") ||
+           s_hasState(actor, "Controlling_Combat");
+}
+
+extern "C" bool __fastcall Hook_UnsummonCreatures_Check(void* actor, void* /*unused_edx*/, const char* stateName) {
+    typedef bool (__thiscall* HasStateFn)(const void*, const char*);
+    typedef uint32_t (__thiscall* GetStateSpellGoidFn)(const void*, const char*);
+    typedef void (__cdecl* PostWorldMsgRpcFn)(uint32_t evt, uint32_t fromGoid, uint32_t toGoid, float delay);
+    static const auto s_hasState     = (HasStateFn)0x005BD57A;
+    static const auto s_getSpellGoid = (GetStateSpellGoidFn)0x005BD60B;
+    static const auto s_postMsg      = (PostWorldMsgRpcFn)0x005970EC;
+    if (!actor || !Readable(actor, 0x60)) return false;
+
+    void* heroGo = *(void**)((char*)actor + 0x04);
+    uint32_t heroGoid = (heroGo && Readable(heroGo, 0x50)) ? *(uint32_t*)((char*)heroGo + 0x4C) : 0;
+    uint32_t invalidGoid = *(uint32_t*)0x007ADC88;
+    if (heroGoid != 0 && heroGoid != invalidGoid) {
+        static const char* const kDualStates[2] = { "Controlling_Nature", "Controlling_Combat" };
+        for (int i = 0; i < 2; ++i) {
+            if (s_hasState(actor, kDualStates[i])) {
+                uint32_t spellGoid = s_getSpellGoid(actor, kDualStates[i]);
+                if (spellGoid != 0 && spellGoid != invalidGoid) {
+                    s_postMsg(0x3F /*WE_REQ_DEACTIVATE*/, heroGoid, spellGoid, 0.0f);
+                }
+            }
+        }
+    }
+    return s_hasState(actor, stateName);
+}
+
 void CharacterAbilities_Init() {
     if (!g_pktCsInit) {
         InitializeCriticalSection(&g_pktCs);
@@ -1197,6 +1405,154 @@ void CharacterAbilities_Init() {
                 VirtualProtect(p, 9, o, &o);
                 FlushInstructionCache(GetCurrentProcess(), p, 9);
                 Log("hooked GoActor::AddGenericState at 0x005BD321 (Native BuffUI state sync)");
+            }
+        }
+    }
+
+    // Fix 2003 DSLOA LocMgr::TranslateA (0x0042F1F4) _alloca stack-use-after-free bug:
+    // When an untranslated string contains literal "\n", 0x0042F26D allocates a stack copy via _alloca,
+    // replaces "\n" with "\r\n", and calls 0x0042F1F4 recursively at 0x0042F2B5. If the recursive lookup
+    // also misses, it returns the _alloca stack pointer, which is freed on return and clobbered by ToUnicode,
+    // causing custom tooltips (Character Abilities, Shared Stash, BuffUI) to disappear in localized builds.
+    {
+        const BYTE kExpect[13] = {
+            0xFF, 0x75, 0xFC,             // push dword ptr [ebp-4]
+            0x8B, 0x4D, 0xF8,             // mov  ecx, [ebp-8]
+            0xE8, 0x3A, 0xFF, 0xFF, 0xFF, // call 0x0042F1F4
+            0xEB, 0x03                    // jmp  0x0042F2BF
+        };
+        BYTE* pCheck = (BYTE*)0x0042F2AF;
+        BYTE* pCall  = (BYTE*)0x0042F2B5;
+        if (Readable(pCheck, 13) && memcmp(pCheck, kExpect, 13) == 0) {
+            DWORD o;
+            if (VirtualProtect(pCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pCall[0] = 0xE8;
+                *(int32_t*)(pCall + 1) = (int32_t)((DWORD)(void*)&Hook_LocMgr_TranslateA_Recurse - (0x0042F2B5 + 5));
+                VirtualProtect(pCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pCall, 5);
+                Log("LocMgrFix: patched LocMgr::TranslateA _alloca UAF at 0x0042F2B5 (multiline tooltip display fix).");
+            }
+        }
+    }
+
+    // Guard Enchantment::Update (#itemsequipped=%d at 0x005B04CB) against NULL Go* when an
+    // enchanted actor's set item is deleted before the actor finishes fading out (e.g. clone unsummon).
+    {
+        const BYTE kExpect[8] = {
+            0xE8, 0x11, 0x03, 0xF7, 0xFF, // call 0x005207E1
+            0x8B, 0x40, 0x04              // mov  eax, [eax+4]
+        };
+        BYTE* p = (BYTE*)0x005B04CB;
+        if (Readable(p, 8) && memcmp(p, kExpect, 8) == 0) {
+            DWORD o;
+            if (VirtualProtect(p, 8, PAGE_EXECUTE_READWRITE, &o)) {
+                p[0] = 0xE9;
+                *(int32_t*)(p + 1) = (int32_t)((DWORD)(void*)&Hook_Enchantment_ItemLookup - (0x005B04CB + 5));
+                p[5] = 0x90;
+                p[6] = 0x90;
+                p[7] = 0x90;
+                VirtualProtect(p, 8, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), p, 8);
+                Log("EnchantFix: guarded Enchantment::Update item lookup at 0x005B04CB (set-item clone crash fix).");
+            }
+        }
+    }
+
+    // Hook Unsummon HUD button visibility (0x0049A19F), Unsummon button/hotkey action (0x0049E098),
+    // UICommands::CastSpellAtPosition (0x00510FE5), UICommands::CastOnSelf (0x00510A7F), and
+    // UICommands::CastSpellOnGo (0x00510C5B) so both per-school summon/orb states
+    // ("Controlling_Nature", "Controlling_Combat", "Orb_spell_nature", "Orb_spell_combat")
+    // enforce strict non-replacement per school with localized DS1-style warnings and clean unsummoning.
+    if (Cfg().role != Role::Server) {
+        const BYTE kCastPosExpect[11] = {
+            0x8B, 0x4D, 0xF8,                         // mov  ecx, [ebp-8]
+            0x8B, 0x09,                               // mov  ecx, [ecx]
+            0x50,                                     // push eax (caster_state_name)
+            0xE8, 0x90, 0xC5, 0x0A, 0x00              // call 0x005BD57A
+        };
+        BYTE* pCastPosCheck = (BYTE*)0x00510FDF;
+        BYTE* pCastPosCall  = (BYTE*)0x00510FE5;
+        if (Readable(pCastPosCheck, 11) && memcmp(pCastPosCheck, kCastPosExpect, 11) == 0) {
+            DWORD o;
+            if (VirtualProtect(pCastPosCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pCastPosCall[0] = 0xE8;
+                *(int32_t*)(pCastPosCall + 1) = (int32_t)((DWORD)(void*)&Hook_UICastPos_HasBlockingState - (0x00510FE5 + 5));
+                VirtualProtect(pCastPosCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pCastPosCall, 5);
+                Log("DualSummon: hooked UICommands::CastSpellAtPosition at 0x00510FE5 (per-school block + warning).");
+            }
+        }
+
+        const BYTE kCastSelfExpect[12] = {
+            0x6A, 0x01,                               // push 1
+            0xFF, 0x75, 0xF4,                         // push [ebp-0xC]
+            0x8B, 0xC8,                               // mov  ecx, eax
+            0xE8, 0x04, 0x5F, 0x0C, 0x00              // call 0x005D6988 (GoMagic::IsCastableOn)
+        };
+        BYTE* pCastSelfCheck = (BYTE*)0x00510A78;
+        BYTE* pCastSelfCall  = (BYTE*)0x00510A7F;
+        if (Readable(pCastSelfCheck, 12) && memcmp(pCastSelfCheck, kCastSelfExpect, 12) == 0) {
+            DWORD o;
+            if (VirtualProtect(pCastSelfCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pCastSelfCall[0] = 0xE8;
+                *(int32_t*)(pCastSelfCall + 1) = (int32_t)((DWORD)(void*)&Hook_UICast_IsCastableOn - (0x00510A7F + 5));
+                VirtualProtect(pCastSelfCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pCastSelfCall, 5);
+                Log("DualSummon: hooked UICommands::CastOnSelf at 0x00510A7F (per-school orb block + warning).");
+            }
+        }
+
+        const BYTE kCastGoExpect[12] = {
+            0x6A, 0x01,                               // push 1
+            0xFF, 0x75, 0x0C,                         // push [ebp+0xC]
+            0x8B, 0xC8,                               // mov  ecx, eax
+            0xE8, 0x28, 0x5D, 0x0C, 0x00              // call 0x005D6988 (GoMagic::IsCastableOn)
+        };
+        BYTE* pCastGoCheck = (BYTE*)0x00510C54;
+        BYTE* pCastGoCall  = (BYTE*)0x00510C5B;
+        if (Readable(pCastGoCheck, 12) && memcmp(pCastGoCheck, kCastGoExpect, 12) == 0) {
+            DWORD o;
+            if (VirtualProtect(pCastGoCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pCastGoCall[0] = 0xE8;
+                *(int32_t*)(pCastGoCall + 1) = (int32_t)((DWORD)(void*)&Hook_UICast_IsCastableOn - (0x00510C5B + 5));
+                VirtualProtect(pCastGoCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pCastGoCall, 5);
+                Log("DualSummon: hooked UICommands::CastSpellOnGo at 0x00510C5B (per-school orb block + warning).");
+            }
+        }
+
+        const BYTE kVisExpect[12] = {
+            0xC7, 0x04, 0x24, 0xF4, 0x08, 0x78, 0x00, // mov dword ptr [esp], 0x007808F4 ("controlling")
+            0xE8, 0xD6, 0x33, 0x12, 0x00              // call 0x005BD57A
+        };
+        BYTE* pVisCheck = (BYTE*)0x0049A198;
+        BYTE* pVisCall  = (BYTE*)0x0049A19F;
+        if (Readable(pVisCheck, 12) && memcmp(pVisCheck, kVisExpect, 12) == 0) {
+            DWORD o;
+            if (VirtualProtect(pVisCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pVisCall[0] = 0xE8;
+                *(int32_t*)(pVisCall + 1) = (int32_t)((DWORD)(void*)&Hook_UnsummonBtn_HasSummon - (0x0049A19F + 5));
+                VirtualProtect(pVisCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pVisCall, 5);
+                Log("DualSummon: hooked Unsummon HUD button visibility at 0x0049A19F.");
+            }
+        }
+
+        const BYTE kActExpect[8] = {
+            0x8B, 0x0E,                               // mov ecx, [esi]
+            0x57,                                     // push edi ("controlling")
+            0xE8, 0xDD, 0xF4, 0x11, 0x00              // call 0x005BD57A
+        };
+        BYTE* pActCheck = (BYTE*)0x0049E095;
+        BYTE* pActCall  = (BYTE*)0x0049E098;
+        if (Readable(pActCheck, 8) && memcmp(pActCheck, kActExpect, 8) == 0) {
+            DWORD o;
+            if (VirtualProtect(pActCall, 5, PAGE_EXECUTE_READWRITE, &o)) {
+                pActCall[0] = 0xE8;
+                *(int32_t*)(pActCall + 1) = (int32_t)((DWORD)(void*)&Hook_UnsummonCreatures_Check - (0x0049E098 + 5));
+                VirtualProtect(pActCall, 5, o, &o);
+                FlushInstructionCache(GetCurrentProcess(), pActCall, 5);
+                Log("DualSummon: hooked UnsummonCreatures action at 0x0049E098 (dismisses Nature + Combat summons).");
             }
         }
     }
@@ -1695,7 +2051,7 @@ static void UpdateBuffUI() {
                 e.icon[0] = '\0';
 
                 if (wDesc && Readable(wDesc, sizeof(wchar_t)) && *wDesc) {
-                    WideCharToMultiByte(CP_ACP, 0, wDesc, -1, e.desc, sizeof(e.desc) - 1, NULL, NULL);
+                    WideCharToMultiByte(EngineCodePage(), 0, wDesc, -1, e.desc, sizeof(e.desc) - 1, NULL, NULL);
                     e.desc[sizeof(e.desc) - 1] = '\0';
                 }
                 if (e.desc[0] == '\0' && stateKey && Readable(stateKey, 1) && *stateKey) {
@@ -1747,7 +2103,9 @@ static void UpdateBuffUI() {
                 if (remMs > 0) {
                     ActiveBuffEntry& e = entries[numEntries++];
                     e.remSec = (int)((remMs + 500) / 1000);
-                    snprintf(e.desc, sizeof(e.desc), "Aegis of Renewal (+%.0f Armor)", g_aegisBuffs[i].boost);
+                    snprintf(e.desc, sizeof(e.desc),
+                             IsFrenchLocale() ? "\xC9gide de renouveau (+%.0f Armure)" : "Aegis of Renewal (+%.0f Armor)",
+                             g_aegisBuffs[i].boost);
                     strcpy(e.icon, "b_gui_ig_mnu_nature-magic");
                 }
             }
@@ -1767,13 +2125,17 @@ static void UpdateBuffUI() {
 
     // 4. Update BuffUI title ("<Hero>'s active buffs (<N>)")
     // GoCommon + 0x14 (m_ScreenName) is a GoWString (pointer to gpwstring, which itself holds wchar_t*).
-    char heroName[64] = "Hero";
+    bool isFr = IsFrenchLocale();
+    char heroName[64];
+    strncpy(heroName, isFr ? "H\xE9ros" : "Hero", sizeof(heroName) - 1);
+    heroName[sizeof(heroName) - 1] = '\0';
     bool gotName = false;
+    UINT engCp = EngineCodePage();
     if (common && Readable(common, 0x20)) {
         const wchar_t* const* ppName = *(const wchar_t* const**)((char*)common + 0x14);
         const wchar_t* wName = (ppName && Readable(ppName, sizeof(void*))) ? *ppName : nullptr;
         if (wName && Readable(wName, sizeof(wchar_t)) && *wName) {
-            int n = WideCharToMultiByte(CP_ACP, 0, wName, -1, heroName, sizeof(heroName) - 1, NULL, NULL);
+            int n = WideCharToMultiByte(engCp, 0, wName, -1, heroName, sizeof(heroName) - 1, NULL, NULL);
             if (n > 1) {
                 heroName[sizeof(heroName) - 1] = '\0';
                 gotName = true;
@@ -1785,20 +2147,28 @@ static void UpdateBuffUI() {
         if (player && Readable(player, 0x60)) {
             const wchar_t* wPlayerName = *(const wchar_t**)((char*)player + 0x58);
             if (wPlayerName && Readable(wPlayerName, sizeof(wchar_t)) && *wPlayerName) {
-                int n = WideCharToMultiByte(CP_ACP, 0, wPlayerName, -1, heroName, sizeof(heroName) - 1, NULL, NULL);
+                int n = WideCharToMultiByte(engCp, 0, wPlayerName, -1, heroName, sizeof(heroName) - 1, NULL, NULL);
                 if (n > 1) {
                     heroName[sizeof(heroName) - 1] = '\0';
                 }
             }
         }
     }
-    size_t nameLen = strlen(heroName);
-    bool endsWithS = (nameLen > 0 && (heroName[nameLen - 1] == 's' || heroName[nameLen - 1] == 'S'));
     char titleBuf[128];
-    if (numEntries > 0) {
-        snprintf(titleBuf, sizeof(titleBuf), "%s'%s active buffs (%d)", heroName, endsWithS ? "" : "s", numEntries);
+    if (isFr) {
+        if (numEntries > 0) {
+            snprintf(titleBuf, sizeof(titleBuf), "Effets actifs de %s (%d)", heroName, numEntries);
+        } else {
+            snprintf(titleBuf, sizeof(titleBuf), "Effets actifs de %s", heroName);
+        }
     } else {
-        snprintf(titleBuf, sizeof(titleBuf), "%s'%s active buffs", heroName, endsWithS ? "" : "s");
+        size_t nameLen = strlen(heroName);
+        bool endsWithS = (nameLen > 0 && (heroName[nameLen - 1] == 's' || heroName[nameLen - 1] == 'S'));
+        if (numEntries > 0) {
+            snprintf(titleBuf, sizeof(titleBuf), "%s'%s active buffs (%d)", heroName, endsWithS ? "" : "s", numEntries);
+        } else {
+            snprintf(titleBuf, sizeof(titleBuf), "%s'%s active buffs", heroName, endsWithS ? "" : "s");
+        }
     }
 
     typedef void (__thiscall* UITextSetTextFn)(void*, const eng::gpstring*, bool);
@@ -1929,8 +2299,13 @@ static bool TriggerAbility(int slot) {
     if (level < g_powers[slot].reqLevel) {
         Go_PlayVoiceSound(hero, "order_out_of_mana", false);
         char buf[128];
-        snprintf(buf, sizeof(buf), "%s requires %s level %.0f (Current: %.1f).",
-                 g_powers[slot].name, g_powers[slot].statDisplay, g_powers[slot].reqLevel, level);
+        if (IsFrenchLocale()) {
+            snprintf(buf, sizeof(buf), "%s requiert %s niveau %.0f (Actuel : %.1f).",
+                     g_powers[slot].nameFr, g_powers[slot].statDisplayFr, g_powers[slot].reqLevel, level);
+        } else {
+            snprintf(buf, sizeof(buf), "%s requires %s level %.0f (Current: %.1f).",
+                     g_powers[slot].name, g_powers[slot].statDisplay, g_powers[slot].reqLevel, level);
+        }
         PrintThrottled(g_lastReqMsg, buf);
         return false;
     }
@@ -1942,8 +2317,13 @@ static bool TriggerAbility(int slot) {
         Go_PlayVoiceSound(hero, "order_out_of_mana", false);
         float remaining = (float)remMs / 1000.0f;
         char buf[128];
-        snprintf(buf, sizeof(buf), "%s cooling down (%.1fs remaining).",
-                 g_powers[slot].name, remaining);
+        if (IsFrenchLocale()) {
+            snprintf(buf, sizeof(buf), "%s en recharge (%.1f s restantes).",
+                     g_powers[slot].nameFr, remaining);
+        } else {
+            snprintf(buf, sizeof(buf), "%s cooling down (%.1fs remaining).",
+                     g_powers[slot].name, remaining);
+        }
         PrintThrottled(g_lastCoolMsg, buf);
         return false;
     }

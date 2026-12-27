@@ -276,13 +276,18 @@ bool IsRejuvPotionGo(void* itemGo) {
     return GoMagic_IsRejuvPotion(goMagic) != 0;
 }
 
-// Local chat print on Client (same UIMultiplayer path used by characterabilities.cpp).
-void PrintClientChat(const char* text) {
-    if (Cfg().role != Role::Client || !text || !*text) return;
+inline bool IsFrenchLocale() {
+    typedef uint16_t(__cdecl* GetLangIdFn)();
+    uint16_t langId = ((GetLangIdFn)0x0042219F)();
+    return (langId & 0x3FF) == 0x0C;
+}
+
+// Local chat print on Client (accepts UTF-8 so French accents render cleanly on any Windows codepage).
+void PrintClientChat(const char* utf8Text) {
+    if (Cfg().role != Role::Client || !utf8Text || !*utf8Text) return;
     void* uiMp = *(void**)0x007ACF94;
     if (!uiMp || !Readable(uiMp, 0x20)) return;
 
-    eng::GpStr narrow(text);
     struct GpWStr {
         wchar_t* p{nullptr};
         char alloc{0};
@@ -294,8 +299,8 @@ void PrintClientChat(const char* text) {
         }
     } wide;
 
-    typedef void*(__cdecl* NarrowToWideFn)(void* out, const void* in, int codePage);
-    ((NarrowToWideFn)0x0041257B)(&wide, &narrow.s, 0);
+    typedef bool(__cdecl* ToUnicodeCpFn)(UINT codePage, void* out, const char* src, int len, bool append);
+    if (!((ToUnicodeCpFn)0x004123A5)(CP_UTF8, &wide, utf8Text, -1, false) || !wide.p) return;
 
     typedef void(__thiscall* ChatFn)(void* thisPtr, const void* str);
     ((ChatFn)0x0048D2AA)(uiMp, &wide);
@@ -305,7 +310,9 @@ void PrintPotionBlockedChat() {
     DWORD now = GetTickCount();
     if (g_lastPotBlockMsgMs && (now - g_lastPotBlockMsgMs) < kPotionMsgCooldownMs) return;
     g_lastPotBlockMsgMs = now ? now : 1;
-    PrintClientChat("Health and rejuvenation potions cannot be used during PvP.");
+    PrintClientChat(IsFrenchLocale()
+        ? "Les potions de sant\xC3\xA9 et de rajeunissement ne peuvent pas \xC3\xAAtre utilis\xC3\xA9" "es en JcJ."
+        : "Health and rejuvenation potions cannot be used during PvP.");
 }
 
 // Walks a Go* (and up to 3 parent links at Go+0x6C) to find an owning human Player* (Go+0x78).
@@ -362,15 +369,26 @@ void PvpZoneClientTick() {
     void* localPl = eng::LocalPlayer();
     int pen = localPl ? GetPlayerPenId(localPl) : 0;
     if (pen != s_lastLocalPen) {
-        char msg[160];
+        char msg[192];
+        bool fr = IsFrenchLocale();
         if (pen != 0) {
-            snprintf(msg, sizeof msg, "You have entered %s (PvP Zone).",
-                     pvpzone::PenName(pen));
+            if (fr) {
+                snprintf(msg, sizeof msg, "Vous \xC3\xAAtes entr\xC3\xA9 dans %s (Zone JcJ).",
+                         pvpzone::PenNameFr(pen));
+            } else {
+                snprintf(msg, sizeof msg, "You have entered %s (PvP Zone).",
+                         pvpzone::PenName(pen));
+            }
             PrintClientChat(msg);
             Log("PvpZone: local hero entered pen #%d (%s).", pen, pvpzone::PenName(pen));
         } else {
-            snprintf(msg, sizeof msg, "You have left %s (Safe Zone).",
-                     pvpzone::PenName(s_lastLocalPen));
+            if (fr) {
+                snprintf(msg, sizeof msg, "Vous avez quitt\xC3\xA9 %s (Zone s\xC3\xBBre).",
+                         pvpzone::PenNameFr(s_lastLocalPen));
+            } else {
+                snprintf(msg, sizeof msg, "You have left %s (Safe Zone).",
+                         pvpzone::PenName(s_lastLocalPen));
+            }
             PrintClientChat(msg);
             Log("PvpZone: local hero left pen #%d (%s).", s_lastLocalPen, pvpzone::PenName(s_lastLocalPen));
         }
@@ -578,10 +596,14 @@ __asm__(
 extern "C" void* g_reportSysScreenVa = (void*)0x0042C62E;
 
 extern "C" const char* __cdecl SiegeHost_ChooseEnterFmt(void* callerEbp) {
-    static const char kStockFmt[] = "$MSG$%S has entered %S.";
-    static const char kPvpFmt[]   = "$MSG$%S has entered %S (PvP Zone).";
+    // ReportSys::MacroF formats narrow strings in the engine's active ANSI codepage (1252 in French).
+    static const char kStockFmt[]   = "$MSG$%S has entered %S.";
+    static const char kPvpFmt[]     = "$MSG$%S has entered %S (PvP Zone).";
+    static const char kStockFmtFr[] = "$MSG$%S est entr\xE9 dans %S.";
+    static const char kPvpFmtFr[]   = "$MSG$%S est entr\xE9 dans %S (Zone JcJ).";
 
-    if (!callerEbp || !Readable(callerEbp, 16)) return kStockFmt;
+    bool fr = IsFrenchLocale();
+    if (!callerEbp || !Readable(callerEbp, 16)) return fr ? kStockFmtFr : kStockFmt;
 
     unsigned loc = 0;
     if (Readable((char*)callerEbp - 0x28, 4)) {
@@ -595,10 +617,11 @@ extern "C" const char* __cdecl SiegeHost_ChooseEnterFmt(void* callerEbp) {
     }
 
     if (IsPvpLocation(loc)) {
-        Log("PvpZone: entered PvP zone %u (%s) -> using '%s'", loc, LocationName(loc), kPvpFmt);
-        return kPvpFmt;
+        const char* chosen = fr ? kPvpFmtFr : kPvpFmt;
+        Log("PvpZone: entered PvP zone %u (%s) -> using '%s'", loc, LocationName(loc), chosen);
+        return chosen;
     }
-    return kStockFmt;
+    return fr ? kStockFmtFr : kStockFmt;
 }
 
 extern "C" void SiegeHost_OnEnterLocationStub();
