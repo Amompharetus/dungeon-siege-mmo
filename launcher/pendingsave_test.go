@@ -127,12 +127,11 @@ func TestKeepLocalCopyRefusesAnEmptyProfile(t *testing.T) {
 }
 
 func TestMigrateLegacyRoot(t *testing.T) {
+	// 1. SiegeMMO -> DungeonSiegeMMO
 	root := t.TempDir()
-	// No SiegeMMO folder -> no-op
 	if _, _, ok := migrateLegacyRoot(root); ok {
-		t.Fatal("expected false when SiegeMMO does not exist")
+		t.Fatal("expected false when no legacy folder exists")
 	}
-	// Create SiegeMMO/player1/Save/hero.dsparty
 	oldSub := filepath.Join(root, "SiegeMMO", "player1", "Save")
 	if err := os.MkdirAll(oldSub, 0o755); err != nil {
 		t.Fatal(err)
@@ -142,9 +141,9 @@ func TestMigrateLegacyRoot(t *testing.T) {
 	}
 	oldDir, newDir, ok := migrateLegacyRoot(root)
 	if !ok {
-		t.Fatal("expected migrateLegacyRoot to succeed")
+		t.Fatal("expected migrateLegacyRoot(SiegeMMO) to succeed")
 	}
-	if filepath.Base(oldDir) != "SiegeMMO" || filepath.Base(newDir) != "Dungeon Siege MMO" {
+	if filepath.Base(oldDir) != "SiegeMMO" || filepath.Base(newDir) != "DungeonSiegeMMO" {
 		t.Fatalf("unexpected paths: %s -> %s", oldDir, newDir)
 	}
 	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
@@ -152,5 +151,44 @@ func TestMigrateLegacyRoot(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(newDir, "player1", "Save", "hero.dsparty")); err != nil || string(b) != "save" {
 		t.Fatalf("migrated file missing or corrupt: %v %q", err, string(b))
+	}
+
+	// 2. "Dungeon Siege MMO" (profile fallback) -> DungeonSiegeMMO
+	root2 := t.TempDir()
+	spacedSub := filepath.Join(root2, "Dungeon Siege MMO", "player2", "Save")
+	if err := os.MkdirAll(spacedSub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(spacedSub, "hero2.dsparty"), []byte("save2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldDir2, newDir2, ok := migrateLegacyRoot(root2)
+	if !ok {
+		t.Fatal("expected migrateLegacyRoot('Dungeon Siege MMO') to succeed")
+	}
+	if filepath.Base(oldDir2) != "Dungeon Siege MMO" || filepath.Base(newDir2) != "DungeonSiegeMMO" {
+		t.Fatalf("unexpected paths: %s -> %s", oldDir2, newDir2)
+	}
+	if _, err := os.Stat(oldDir2); !os.IsNotExist(err) {
+		t.Fatalf("expected oldDir2 to be gone, stat err=%v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(newDir2, "player2", "Save", "hero2.dsparty")); err != nil || string(b) != "save2" {
+		t.Fatalf("migrated file2 missing or corrupt: %v %q", err, string(b))
+	}
+
+	// 3. "Dungeon Siege MMO" containing DSLOA.exe (real game install) must NOT be renamed
+	root3 := t.TempDir()
+	gameInstall := filepath.Join(root3, "Dungeon Siege MMO")
+	if err := os.MkdirAll(gameInstall, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gameInstall, "DSLOA.exe"), []byte("MZ"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := migrateLegacyRoot(root3); ok {
+		t.Fatal("expected game install dir containing DSLOA.exe NOT to be renamed")
+	}
+	if _, err := os.Stat(filepath.Join(gameInstall, "DSLOA.exe")); err != nil {
+		t.Fatalf("DSLOA.exe should remain untouched: %v", err)
 	}
 }

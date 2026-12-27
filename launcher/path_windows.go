@@ -35,10 +35,12 @@ func spacelessPath(dir, account string) string {
 	if sysDrive == "" {
 		sysDrive = "C:"
 	}
-	alt := filepath.Join(sysDrive+`\`, "Dungeon Siege MMO", account)
+	alt := filepath.Join(sysDrive+`\`, "DungeonSiegeMMO", account)
 	_ = os.MkdirAll(alt, 0o755)
-	if s := shortPath(alt); s != "" {
-		return s
+	if strings.Contains(alt, " ") {
+		if s := shortPath(alt); s != "" {
+			return s
+		}
 	}
 	return alt
 }

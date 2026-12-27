@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const version = "1.4.1"
+const version = "1.4.3"
 
 type Settings struct {
 	PortalURL       string   `json:"portal_url"` // e.g. http://my-server.example.com:8440
@@ -43,7 +43,8 @@ type Settings struct {
 	SyncMinutes     int      `json:"sync_minutes"` // upload interval while playing
 	ServerID        string   `json:"server_id"`    // last chosen game server (region), e.g. "na" / "eu"
 	DiscordPresence *bool    `json:"discord_presence,omitempty"`
-	AbilityKeys     []string `json:"ability_keys,omitempty"` // 1.3.10: 4 ability hotkeys (Melee, Ranged, Nature, Combat); nil = Q, W, E, R
+	AbilityKeys     []string `json:"ability_keys,omitempty"` // 1.3.10: 4 ability hotkeys (Melee, Ranged, Nature, Combat)
+	Language        string   `json:"language,omitempty"`     // 1.4.2: "" / "en" (English default), "fr" (French optional pack); nil = Q, W, E, R
 }
 
 var (
@@ -1461,17 +1462,145 @@ func removeRetired() {
 
 // autoUpdate downloads every file from the central server's manifest whose SHA-256 differs from the local copy.
 // Paths are relative to the game folder. A new SiegeLauncher.exe replaces the running one and restarts it.
+type manifestFile struct {
+	Path   string `json:"path"`
+	URL    string `json:"url,omitempty"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+type manifestResponse struct {
+	Files         []manifestFile            `json:"files"`
+	Retired       []string                  `json:"retired"`
+	OptionalPacks map[string][]manifestFile `json:"optional_packs"`
+}
+
+func languageCode() string {
+	if strings.EqualFold(strings.TrimSpace(settings.Language), "fr") {
+		return "fr"
+	}
+	return "en"
+}
+
+func languageLabel() string {
+	if languageCode() == "fr" {
+		return "French (Francais)"
+	}
+	return "English (default)"
+}
+
+// managedLanguageFiles lists files managed by optional language packs so switching back to English
+// removes them cleanly without touching any other user files.
+var managedLanguageFiles = []string{
+	"Language.dll",
+	"Resources/Language.dsres",
+	"DSLOA/Language.dsres",
+}
+
+func syncLanguagePack(optionalPacks map[string][]manifestFile) error {
+	lang := languageCode()
+	if lang == "en" {
+		removed := 0
+		for _, rel := range managedLanguageFiles {
+			dst := filepath.Join(gameDir, filepath.FromSlash(rel))
+			if err := os.Remove(dst); err == nil {
+				removed++
+			}
+		}
+		if removed > 0 {
+			say("Switched back to English (removed %d language pack file(s)).", removed)
+		}
+		return nil
+	}
+
+	pack := optionalPacks[lang]
+	if len(pack) == 0 {
+		say("WARNING: optional language pack %q is not available on the server yet.", lang)
+		return nil
+	}
+
+	installed := 0
+	for _, f := range pack {
+		clean := filepath.Clean(filepath.FromSlash(f.Path))
+		if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) || strings.Contains(clean, ":") {
+			continue
+		}
+		dst := filepath.Join(gameDir, clean)
+		if sum, err := fileSHA256(dst); err == nil && strings.EqualFold(sum, f.SHA256) {
+			continue
+		}
+		urlPath := f.URL
+		if urlPath == "" {
+			urlPath = "optional/" + lang + "/" + f.Path
+		}
+		say("Downloading %s language file %s (%d KB)...", languageLabel(), f.Path, max(f.Size/1024, 1))
+		data, err := download("/files/" + escapePath(urlPath))
+		if err != nil {
+			return fmt.Errorf("language download failed for %s: %v", f.Path, err)
+		}
+		sum := sha256.Sum256(data)
+		if !strings.EqualFold(hex.EncodeToString(sum[:]), f.SHA256) {
+			return fmt.Errorf("language file %s arrived damaged (checksum mismatch), try again", f.Path)
+		}
+		_ = os.MkdirAll(filepath.Dir(dst), 0o755)
+		tmp := dst + ".new"
+		if err := os.WriteFile(tmp, data, 0o644); err != nil {
+			return fmt.Errorf("cannot write %s (is the game running?): %v", dst, err)
+		}
+		_ = os.Remove(dst)
+		if err := os.Rename(tmp, dst); err != nil {
+			return fmt.Errorf("cannot install %s: %v", dst, err)
+		}
+		installed++
+	}
+	if installed > 0 {
+		say("Installed %d %s language file(s).", installed, languageLabel())
+	}
+	return nil
+}
+
+func syncLanguageFromPortal() {
+	if languageCode() == "en" {
+		_ = syncLanguagePack(nil)
+		return
+	}
+	var man manifestResponse
+	if err := getJSON("/api/manifest", "", &man); err != nil {
+		say("Language saved, will download on next launch (%v).", err)
+		return
+	}
+	if err := syncLanguagePack(man.OptionalPacks); err != nil {
+		say("WARNING: %v", err)
+	}
+}
+
+func chooseLanguage(in *bufio.Reader) {
+	fmt.Println()
+	fmt.Println("Language")
+	fmt.Println("  1) English (default)")
+	fmt.Println("  2) French (Francais)  [~16 MB optional download]")
+	fmt.Print("Choice (Enter = cancel): ")
+	line, _ := in.ReadString('\n')
+	switch strings.TrimSpace(line) {
+	case "1":
+		settings.Language = "en"
+		saveSettings()
+		syncLanguageFromPortal()
+		say("Language: %s.", languageLabel())
+	case "2":
+		settings.Language = "fr"
+		saveSettings()
+		syncLanguageFromPortal()
+		say("Language: %s. Applies immediately when you launch the game.", languageLabel())
+	default:
+		say("Language unchanged (%s).", languageLabel())
+	}
+}
+
 func autoUpdate() error {
 	exe, _ := os.Executable()
 	_ = os.Remove(exe + ".old") // left over from a previous self-update
-	var man struct {
-		Files []struct {
-			Path   string `json:"path"`
-			Size   int64  `json:"size"`
-			SHA256 string `json:"sha256"`
-		} `json:"files"`
-		Retired []string `json:"retired"`
-	}
+	var man manifestResponse
 	if err := getJSON("/api/manifest", "", &man); err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) && ae.Code == 404 {
@@ -1564,6 +1693,9 @@ func autoUpdate() error {
 			return fmt.Errorf("could not restart the updated launcher: %v", err)
 		}
 		os.Exit(0)
+	}
+	if err := syncLanguagePack(man.OptionalPacks); err != nil {
+		say("WARNING: %v", err)
 	}
 	return nil
 }
@@ -1674,6 +1806,7 @@ func accountMenu(inviteRequired bool) error {
 		fmt.Printf("  4) Screen resolution: %s\n", resolutionLabel())
 		fmt.Printf("  5) Discord Rich Presence: %s\n", discordPresenceLabel())
 		fmt.Printf("  6) Ability hotkeys: %s\n", abilityKeysLabel())
+		fmt.Printf("  7) Language: %s\n", languageLabel())
 		fmt.Println("  Press Enter to go back")
 		fmt.Print("Choice: ")
 		c, _ := in.ReadString('\n')
@@ -1691,6 +1824,8 @@ func accountMenu(inviteRequired bool) error {
 			say("Discord Rich Presence: %s. It applies the next time the game starts.", discordPresenceLabel())
 		case "6":
 			chooseAbilityKeys(in)
+		case "7":
+			chooseLanguage(in)
 		case "3":
 			old := settings.Account
 			settings.Token, settings.Account = "", ""
@@ -1758,28 +1893,35 @@ func changeAccountName(in *bufio.Reader) {
 	say("Account renamed from %s to %s. Your character and online saves moved with it; log in with the new name from now on.", old, res.Name)
 }
 
-// migrateLegacyRoot renames <root>\SiegeMMO to <root>\Dungeon Siege MMO if the old folder exists.
-func migrateLegacyRoot(root string) (string, string, bool) {
-	if root == "" {
-		return "", "", false
+func isGameInstallDir(dir string) bool {
+	if gameDir != "" && strings.EqualFold(filepath.Clean(dir), filepath.Clean(gameDir)) {
+		return true
 	}
-	oldDir := filepath.Join(root, "SiegeMMO")
+	if _, err := os.Stat(filepath.Join(dir, "DSLOA.exe")); err == nil {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(dir, "SiegeLauncher.exe")); err == nil {
+		return true
+	}
+	return false
+}
+
+func migrateDirTo(oldDir, newDir string) bool {
 	info, err := os.Stat(oldDir)
-	if err != nil || !info.IsDir() {
-		return "", "", false
+	if err != nil || !info.IsDir() || isGameInstallDir(oldDir) {
+		return false
 	}
-	newDir := filepath.Join(root, "Dungeon Siege MMO")
 	if _, err := os.Stat(newDir); os.IsNotExist(err) {
 		if err := os.Rename(oldDir, newDir); err == nil {
-			return oldDir, newDir, true
+			return true
 		}
 	}
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
-		return "", "", false
+		return false
 	}
 	entries, err := os.ReadDir(oldDir)
 	if err != nil {
-		return "", "", false
+		return false
 	}
 	for _, e := range entries {
 		src := filepath.Join(oldDir, e.Name())
@@ -1790,7 +1932,29 @@ func migrateLegacyRoot(root string) (string, string, bool) {
 	}
 	if rem, err := os.ReadDir(oldDir); err == nil && len(rem) == 0 {
 		_ = os.Remove(oldDir)
-		return oldDir, newDir, true
+		return true
+	}
+	return false
+}
+
+// migrateLegacyRoot renames <root>\Dungeon Siege MMO and <root>\SiegeMMO to <root>\DungeonSiegeMMO
+// when they are legacy profile fallback folders (never touching an actual game install directory).
+func migrateLegacyRoot(root string) (string, string, bool) {
+	if root == "" {
+		return "", "", false
+	}
+	newDir := filepath.Join(root, "DungeonSiegeMMO")
+	for _, legacy := range []string{"Dungeon Siege MMO", "SiegeMMO"} {
+		oldDir := filepath.Join(root, legacy)
+		if migrateDirTo(oldDir, newDir) {
+			// Also merge any remaining legacy folder name if both existed
+			for _, other := range []string{"Dungeon Siege MMO", "SiegeMMO"} {
+				if other != legacy {
+					_ = migrateDirTo(filepath.Join(root, other), newDir)
+				}
+			}
+			return oldDir, newDir, true
+		}
 	}
 	return "", "", false
 }
