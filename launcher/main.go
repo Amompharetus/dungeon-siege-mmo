@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const version = "1.4.3"
+const version = "1.4.6"
 
 type Settings struct {
 	PortalURL       string   `json:"portal_url"` // e.g. http://my-server.example.com:8440
