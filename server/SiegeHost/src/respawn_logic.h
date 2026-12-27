@@ -98,9 +98,12 @@ inline Category ClassifyMonster(const char* templateName,
     std::string tpl = ToLowerTrim(templateName);
     if (tpl.empty()) return Category::Exclude;
     if (excludeSet.count(tpl) != 0) return Category::Exclude;
-    // Defense-in-depth: never treat spell orbs, spell helpers, or generators as respawnable monsters
+    // Defense-in-depth: never treat spell orbs, spell helpers, generators, or dark generator props
+    // (e.g. mmo_loa_dsx_darkgenerator_clockroom in Shadowjumper's room) as respawnable monsters.
     if (StartsWith(tpl, "orb_") || StartsWith(tpl, "spell_") ||
-        StartsWith(tpl, "generator_") || StartsWith(tpl, "gen_")) {
+        StartsWith(tpl, "generator_") || StartsWith(tpl, "gen_") ||
+        tpl.find("darkgenerator") != std::string::npos ||
+        tpl.find("dark_gen") != std::string::npos) {
         return Category::Exclude;
     }
     if (hasImmuneControl || bossSet.count(tpl) != 0 ||
@@ -400,6 +403,338 @@ private:
     uint64_t totalDeaths_     = 0;
     uint64_t totalRespawns_   = 0;
     uint64_t totalAdopted_    = 0;
+    uint64_t totalCapped_     = 0;
+    uint64_t totalCloneFails_ = 0;
+};
+
+// ----------------------------------------------------------------------------------------------
+// Container & Chest Respawn Manager (1.5.57)
+//
+// Tracks static map-placed breakable containers (barrels, crates, urns, vases, pots) and usable
+// containers (chests, sarcophagi, weapon racks, Great Clock elemental chests).
+//   - Breakables enter Pending when destroyed/missing while loaded.
+//   - Usables enter Pending when Go::IsUsable() flips true -> false (leaving the opened chest
+//     visually intact until respawn time, then cleanly deleting the old opened Go + static SCID
+//     one tick before cloning a fresh closed replacement so there is zero overlap or Z-fighting).
+// ----------------------------------------------------------------------------------------------
+
+enum class ContainerKind : uint8_t {
+    Breakable = 0,
+    Usable    = 1,
+};
+
+enum class ContainerState : uint8_t {
+    AliveOriginal  = 0,  // Untouched original map container
+    AliveRespawned = 1,  // Untouched cloned container spawned by Respawn
+    Pending        = 2,  // Broken or opened; waiting for respawnAtMs
+    Ready          = 3,  // Timer elapsed (or unloaded clone); ready once node loaded & > minDist
+    DeletingOld    = 4,  // SMarkForDeletion sent on opened chest/scid; waiting 1 tick before SCloneGo
+};
+
+static constexpr size_t   kMaxContainersPerNode = 48;
+static constexpr size_t   kMaxContainerSlots    = 12288;
+static constexpr uint64_t kDeleteSettleMs       = 200;
+static constexpr uint64_t kDeleteTimeoutMs      = 5000;
+
+inline bool ClassifyContainer(const char* templateName,
+                              const std::unordered_set<std::string>& excludeSet) {
+    if (!templateName || !*templateName) return false;
+    std::string tpl = ToLowerTrim(templateName);
+    if (tpl.empty()) return false;
+    if (excludeSet.count(tpl) != 0) return false;
+    // Exclude scripted quest toggle chests (base_chest_use_toggle / sarcophagus_stone_use_toggle)
+    // and non-container helpers/generators/dark generators.
+    if (tpl.find("use_toggle") != std::string::npos ||
+        tpl.find("darkgenerator") != std::string::npos ||
+        tpl.find("dark_gen") != std::string::npos ||
+        StartsWith(tpl, "orb_") || StartsWith(tpl, "spell_") ||
+        StartsWith(tpl, "generator_") || StartsWith(tpl, "gen_")) {
+        return false;
+    }
+    return true;
+}
+
+struct ContainerSlot {
+    uint32_t       scid              = 0;  // Original static map SCID
+    uint32_t       liveGoid          = 0;  // Live intact container GOID (0 when looted/broken/unloaded)
+    uint32_t       openedGoid        = 0;  // Live opened chest GOID awaiting deletion before respawn
+    bool           staticScidDeleted = false;
+    std::string    templateName;
+    ContainerKind  kind              = ContainerKind::Breakable;
+    Pos            homePos;
+    Quat           homeOrient;
+    uint32_t       lastSeenNode      = 0;
+    ContainerState state             = ContainerState::AliveOriginal;
+    uint64_t       respawnAtMs       = 0;
+    uint64_t       spawnedAtMs       = 0;
+    uint64_t       deleteRequestedAtMs = 0;
+    uint32_t       respawnCount      = 0;
+};
+
+struct ContainerStats {
+    size_t   totalSlots      = 0;
+    size_t   aliveOriginal   = 0;
+    size_t   aliveRespawned  = 0;
+    size_t   pending         = 0;
+    size_t   ready           = 0;
+    size_t   deletingOld     = 0;
+    uint64_t totalLooted     = 0;
+    uint64_t totalRespawns   = 0;
+    uint64_t totalCapped     = 0;
+    uint64_t totalCloneFails = 0;
+};
+
+class ContainerManager {
+public:
+    size_t TrackIntact(uint32_t goid,
+                       uint32_t scid,
+                       const char* templateName,
+                       ContainerKind kind,
+                       const Pos& pos,
+                       const Quat& orient,
+                       uint64_t nowMs) {
+        if (!goid || goid == kInvalidGoid || !pos.node || !templateName || !*templateName) {
+            return kNoSlot;
+        }
+        auto git = goidIndex_.find(goid);
+        if (git != goidIndex_.end()) {
+            slots_[git->second].lastSeenNode = pos.node;
+            return git->second;
+        }
+
+        if (!IsStaticMapScid(scid)) {
+            // Only static map containers are newly registered; cloned containers are already in goidIndex_.
+            return kNoSlot;
+        }
+
+        auto sit = scidIndex_.find(scid);
+        if (sit != scidIndex_.end()) {
+            size_t idx = sit->second;
+            ContainerSlot& s = slots_[idx];
+            if (s.state == ContainerState::AliveOriginal) {
+                if (s.liveGoid != 0) goidIndex_.erase(s.liveGoid);
+                s.liveGoid     = goid;
+                s.lastSeenNode = pos.node;
+                goidIndex_[goid] = idx;
+            }
+            return idx;
+        }
+
+        if (slots_.size() >= kMaxContainerSlots || nodeCounts_[pos.node] >= kMaxContainersPerNode) {
+            ++totalCapped_;
+            return kNoSlot;
+        }
+
+        size_t idx = slots_.size();
+        ContainerSlot s;
+        s.scid         = scid;
+        s.liveGoid     = goid;
+        s.templateName = templateName;
+        s.kind         = kind;
+        s.homePos      = pos;
+        s.homeOrient   = orient;
+        s.lastSeenNode = pos.node;
+        s.state        = ContainerState::AliveOriginal;
+        s.spawnedAtMs  = nowMs;
+        slots_.push_back(std::move(s));
+
+        goidIndex_[goid] = idx;
+        scidIndex_[scid] = idx;
+        nodeCounts_[pos.node]++;
+        return idx;
+    }
+
+    // When DS1 reloads an already-opened static chest (is_usable==false via ScidBit 0) before its
+    // timer expires, remember its new live GOID so we delete it cleanly when it's time to respawn.
+    void TrackOpenedReloaded(uint32_t goid, uint32_t scid) {
+        if (!goid || goid == kInvalidGoid || !IsStaticMapScid(scid)) return;
+        auto sit = scidIndex_.find(scid);
+        if (sit == scidIndex_.end()) return;
+        ContainerSlot& s = slots_[sit->second];
+        if (s.state == ContainerState::Pending || s.state == ContainerState::Ready) {
+            s.openedGoid = goid;
+        }
+    }
+
+    bool MarkLooted(size_t idx, uint64_t nowMs, uint64_t delayMs, uint32_t openedGoid) {
+        if (idx >= slots_.size()) return false;
+        ContainerSlot& s = slots_[idx];
+        if (s.state != ContainerState::AliveOriginal && s.state != ContainerState::AliveRespawned) {
+            return false;
+        }
+        if (s.liveGoid != 0) {
+            goidIndex_.erase(s.liveGoid);
+            s.liveGoid = 0;
+        }
+        s.openedGoid  = openedGoid;
+        s.state       = ContainerState::Pending;
+        s.respawnAtMs = nowMs + delayMs;
+        ++totalLooted_;
+        return true;
+    }
+
+    bool OnMissingFromGoDb(size_t idx, bool lastNodeInAnyFrustum, uint64_t nowMs, uint64_t delayMs) {
+        if (idx >= slots_.size()) return false;
+        ContainerSlot& s = slots_[idx];
+        if (s.state != ContainerState::AliveOriginal && s.state != ContainerState::AliveRespawned) {
+            return false;
+        }
+        if (s.liveGoid == 0) return false;
+
+        if (s.state == ContainerState::AliveRespawned && nowMs >= s.spawnedAtMs &&
+            (nowMs - s.spawnedAtMs) < kSpawnGraceMs) {
+            return false;
+        }
+
+        if (lastNodeInAnyFrustum) {
+            // Broken/exploded/deleted while loaded.
+            return MarkLooted(idx, nowMs, delayMs, 0);
+        }
+
+        // Terrain node unloaded because all frustums left the region.
+        goidIndex_.erase(s.liveGoid);
+        s.liveGoid = 0;
+        if (s.state == ContainerState::AliveRespawned) {
+            // Unlooted cloned container isn't persisted by DS1 on unload -> re-populate on next visit.
+            s.state       = ContainerState::Ready;
+            s.respawnAtMs = nowMs;
+        }
+        return false;
+    }
+
+    void UpdateDeletingOld(uint64_t nowMs, const std::function<bool(uint32_t goid)>& isGoidGone) {
+        for (ContainerSlot& s : slots_) {
+            if (s.state != ContainerState::DeletingOld) continue;
+            bool settled  = (nowMs >= s.deleteRequestedAtMs + kDeleteSettleMs);
+            bool timedOut = (nowMs >= s.deleteRequestedAtMs + kDeleteTimeoutMs);
+            bool gone     = (s.openedGoid == 0) || isGoidGone(s.openedGoid);
+            if ((settled && gone) || timedOut) {
+                s.openedGoid  = 0;
+                s.state       = ContainerState::Ready;
+                s.respawnAtMs = nowMs;
+            }
+        }
+    }
+
+    bool NeedsOldDeleteBeforeSpawn(size_t idx) const {
+        if (idx >= slots_.size()) return false;
+        const ContainerSlot& s = slots_[idx];
+        return (s.openedGoid != 0) ||
+               (s.kind == ContainerKind::Usable && s.scid != 0 && !s.staticScidDeleted);
+    }
+
+    void MarkDeletingOld(size_t idx, uint64_t nowMs, bool scidDeletedNow) {
+        if (idx >= slots_.size()) return;
+        ContainerSlot& s = slots_[idx];
+        if (scidDeletedNow) s.staticScidDeleted = true;
+        s.state               = ContainerState::DeletingOld;
+        s.deleteRequestedAtMs = nowMs;
+    }
+
+    void PromoteDueToReady(uint64_t nowMs) {
+        for (ContainerSlot& s : slots_) {
+            if (s.state == ContainerState::Pending && nowMs >= s.respawnAtMs) {
+                s.state = ContainerState::Ready;
+            }
+        }
+    }
+
+    std::vector<size_t> CollectSpawnCandidates(
+        uint64_t nowMs,
+        const std::function<bool(uint32_t node)>& isRealPlayerNodeLoaded,
+        const std::function<bool(const Pos& pos)>& isPlayerTooClose,
+        size_t maxPerTick) {
+        PromoteDueToReady(nowMs);
+        std::vector<size_t> out;
+        const size_t n = slots_.size();
+        if (n == 0 || maxPerTick == 0) return out;
+        if (spawnCursor_ >= n) spawnCursor_ = 0;
+
+        for (size_t step = 0; step < n && out.size() < maxPerTick; ++step) {
+            size_t idx = (spawnCursor_ + step) % n;
+            const ContainerSlot& s = slots_[idx];
+            if (s.state != ContainerState::Ready) continue;
+            if (nowMs < s.respawnAtMs) continue;
+            if (!isRealPlayerNodeLoaded(s.homePos.node)) continue;
+            if (isPlayerTooClose(s.homePos)) continue;
+            out.push_back(idx);
+        }
+
+        spawnCursor_ = (spawnCursor_ + 1) % n;
+        return out;
+    }
+
+    bool OnSpawnSucceeded(size_t idx, uint32_t newGoid, uint64_t nowMs) {
+        if (idx >= slots_.size() || !newGoid || newGoid == kInvalidGoid) return false;
+        ContainerSlot& s = slots_[idx];
+        if (s.liveGoid != 0) goidIndex_.erase(s.liveGoid);
+        s.state        = ContainerState::AliveRespawned;
+        s.liveGoid     = newGoid;
+        s.openedGoid   = 0;
+        s.lastSeenNode = s.homePos.node;
+        s.spawnedAtMs  = nowMs;
+        s.respawnAtMs  = 0;
+        ++s.respawnCount;
+        goidIndex_[newGoid] = idx;
+        ++totalRespawns_;
+        return true;
+    }
+
+    void OnSpawnFailed(size_t idx, uint64_t nowMs) {
+        if (idx >= slots_.size()) return;
+        ContainerSlot& s = slots_[idx];
+        s.state       = ContainerState::Ready;
+        s.respawnAtMs = nowMs + kFailedRetryMs;
+        ++totalCloneFails_;
+    }
+
+    void Reset() {
+        slots_.clear();
+        scidIndex_.clear();
+        goidIndex_.clear();
+        nodeCounts_.clear();
+        spawnCursor_ = 0;
+    }
+
+    const std::vector<ContainerSlot>& Slots() const { return slots_; }
+
+    size_t FindByGoid(uint32_t goid) const {
+        auto it = goidIndex_.find(goid);
+        return it == goidIndex_.end() ? kNoSlot : it->second;
+    }
+
+    size_t FindByScid(uint32_t scid) const {
+        auto it = scidIndex_.find(scid);
+        return it == scidIndex_.end() ? kNoSlot : it->second;
+    }
+
+    ContainerStats GetStats() const {
+        ContainerStats st;
+        st.totalSlots      = slots_.size();
+        st.totalLooted     = totalLooted_;
+        st.totalRespawns   = totalRespawns_;
+        st.totalCapped     = totalCapped_;
+        st.totalCloneFails = totalCloneFails_;
+        for (const ContainerSlot& s : slots_) {
+            switch (s.state) {
+                case ContainerState::AliveOriginal:  ++st.aliveOriginal;  break;
+                case ContainerState::AliveRespawned: ++st.aliveRespawned; break;
+                case ContainerState::Pending:        ++st.pending;        break;
+                case ContainerState::Ready:          ++st.ready;          break;
+                case ContainerState::DeletingOld:    ++st.deletingOld;    break;
+            }
+        }
+        return st;
+    }
+
+private:
+    std::vector<ContainerSlot> slots_;
+    std::unordered_map<uint32_t, size_t> scidIndex_;
+    std::unordered_map<uint32_t, size_t> goidIndex_;
+    std::unordered_map<uint32_t, size_t> nodeCounts_;
+    size_t   spawnCursor_     = 0;
+    uint64_t totalLooted_     = 0;
+    uint64_t totalRespawns_   = 0;
     uint64_t totalCapped_     = 0;
     uint64_t totalCloneFails_ = 0;
 };

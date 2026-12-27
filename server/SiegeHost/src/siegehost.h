@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.56"
+#define SIEGEHOST_VERSION "1.5.57"
 
 enum class Role { None, Server, Client };
 
@@ -77,12 +77,14 @@ struct Config {
     int   gamepadShowHints   = 1;
     // [CharacterAbilities] (1.5.45 - configurable keyboard hotkeys; "Off"/"None" unbinds a slot)
     std::string abilityKeys[4] = { "Q", "W", "E", "R" };
-    // [Respawn] (1.5.56 - server-side monster respawn timer between scheduled world resets)
-    int         respawnEnabled         = 1;
-    int         respawnNormalSeconds   = 1800;  // 30 minutes
-    int         respawnBossSeconds     = 3600;  // 60 minutes
-    float       respawnMinPlayerDist   = 22.0f; // meters
-    std::string respawnBossTemplates   = "chicken_white_super,chicken_red_super,colonel_norick";
+    // [Respawn] (1.5.56+ - server-side monster & container/chest respawn timer between world resets)
+    int         respawnEnabled           = 1;
+    int         respawnNormalSeconds     = 1800;  // 30 minutes
+    int         respawnBossSeconds       = 1800;  // 30 minutes (all monsters)
+    int         respawnContainersEnabled = 1;
+    int         respawnContainerSeconds  = 1800;  // 30 minutes (chests & containers)
+    float       respawnMinPlayerDist     = 22.0f; // meters
+    std::string respawnBossTemplates     = "chicken_white_super,chicken_red_super,colonel_norick";
     std::string respawnExcludeTemplates;
 };
 

@@ -190,9 +190,11 @@ static void LoadConfig() {
     g_cfg.abilityKeys[2] = IniString(ca, "Key2", "E", ini);
     g_cfg.abilityKeys[3] = IniString(ca, "Key3", "R", ini);
     const char* rs = "Respawn";
-    g_cfg.respawnEnabled        = GetPrivateProfileIntA(rs, "Enabled", 1, ini.c_str());
-    g_cfg.respawnNormalSeconds  = GetPrivateProfileIntA(rs, "NormalSeconds", 1800, ini.c_str());
-    g_cfg.respawnBossSeconds    = GetPrivateProfileIntA(rs, "BossSeconds", 3600, ini.c_str());
+    g_cfg.respawnEnabled           = GetPrivateProfileIntA(rs, "Enabled", 1, ini.c_str());
+    g_cfg.respawnNormalSeconds     = GetPrivateProfileIntA(rs, "NormalSeconds", 1800, ini.c_str());
+    g_cfg.respawnBossSeconds       = GetPrivateProfileIntA(rs, "BossSeconds", 1800, ini.c_str());
+    g_cfg.respawnContainersEnabled = GetPrivateProfileIntA(rs, "ContainersEnabled", 1, ini.c_str());
+    g_cfg.respawnContainerSeconds  = GetPrivateProfileIntA(rs, "ContainerSeconds", 1800, ini.c_str());
     {
         std::string v = IniString(rs, "MinPlayerDistance", "", ini);
         if (!v.empty()) {

@@ -24,15 +24,32 @@ static void TestTemplateClassification() {
     assert(ClassifyMonster("chicken_red_super", false, bosses, excludes) == Category::Boss);
     assert(ClassifyMonster("colonel_norick", false, bosses, excludes) == Category::Boss);
 
-    // Excludes (explicit + defense-in-depth spell/orb/generator prefixes)
+    // Excludes (explicit + defense-in-depth spell/orb/generator/darkgenerator prefixes)
     assert(ClassifyMonster("custom_dummy_01", false, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("quest_npc_evil", true, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("orb_fire", false, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("spell_summon_bear", false, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("generator_advanced_a2", false, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("gen_bush_krug", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("mmo_loa_dsx_darkgenerator_clockroom", true, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("2W_mmo_loa_dsx_darkgenerator_clockroom", true, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("3W_mmo_loa_dsx_darkgenerator_1", true, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("dsx_darkgenerator_2", true, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster("", false, bosses, excludes) == Category::Exclude);
     assert(ClassifyMonster(nullptr, false, bosses, excludes) == Category::Exclude);
+
+    // Container classification
+    assert(ClassifyContainer("chest_csl_01", excludes));
+    assert(ClassifyContainer("barrel_glb_01", excludes));
+    assert(ClassifyContainer("mmo_loa_crate_dsx_a9_r3-spec_earth", excludes));
+    assert(ClassifyContainer("mmo_loa_crate_dsx_a8_r1-02", excludes));
+    assert(!ClassifyContainer("sarcophagus_stone_use_toggle", excludes));
+    assert(!ClassifyContainer("base_chest_use_toggle", excludes));
+    assert(!ClassifyContainer("mmo_loa_dsx_darkgenerator_clockroom", excludes));
+    assert(!ClassifyContainer("custom_dummy_01", excludes));
+    assert(!ClassifyContainer("generator_breakable_01", excludes));
+    assert(!ClassifyContainer("", excludes));
+    assert(!ClassifyContainer(nullptr, excludes));
 }
 
 static void TestStaticMonsterLifecycleAndProximity() {
@@ -219,6 +236,78 @@ static void TestRateLimitAndFailureBackoff() {
     assert(mgr.GetStats().totalCloneFails == 1);
 }
 
+static void TestContainerLifecycleAndDeleteBeforeClone() {
+    ContainerManager cm;
+    const uint64_t kDelay = 1800000;
+    Pos chestPos{ 1.0f, 0.5f, 2.0f, 0x99990001u };
+    Pos barrelPos{ 4.0f, 0.0f, 5.0f, 0x99990001u };
+    Quat q{ 0.0f, 1.0f, 0.0f, 0.0f };
+
+    // Dynamic / non-static container is ignored on first discovery (prevents tracking player backpacks/items)
+    assert(cm.TrackIntact(0x9001, kSpawnedScid, "chest_csl_01", ContainerKind::Usable, chestPos, q, 1000) == kNoSlot);
+    assert(cm.TrackIntact(0x9002, 0, "barrel_glb_01", ContainerKind::Breakable, barrelPos, q, 1000) == kNoSlot);
+
+    // 1. Track static usable chest + static breakable barrel
+    size_t sChest  = cm.TrackIntact(0xA001, 0x0B800210u, "mmo_loa_crate_dsx_a9_r3-spec_earth", ContainerKind::Usable, chestPos, q, 1000);
+    size_t sBarrel = cm.TrackIntact(0xA002, 0x0B800211u, "barrel_glb_01", ContainerKind::Breakable, barrelPos, q, 1000);
+    assert(sChest == 0 && sBarrel == 1 && cm.Slots().size() == 2);
+
+    // 2. Player opens chest -> stays visually open (openedGoid=0xA001) during 30m countdown
+    assert(cm.MarkLooted(sChest, 5000, kDelay, 0xA001));
+    assert(cm.Slots()[sChest].state == ContainerState::Pending);
+    assert(cm.Slots()[sChest].openedGoid == 0xA001);
+
+    // Player leaves and returns before 30m: DS1 reloads opened static chest with new goid 0xA099
+    cm.TrackOpenedReloaded(0xA099, 0x0B800210u);
+    assert(cm.Slots()[sChest].openedGoid == 0xA099);
+
+    // Player smashes barrel (deleted while node loaded) -> Pending with openedGoid=0
+    assert(cm.OnMissingFromGoDb(sBarrel, /*lastNodeInAnyFrustum=*/true, 6000, kDelay));
+    assert(cm.Slots()[sBarrel].state == ContainerState::Pending);
+    assert(cm.Slots()[sBarrel].openedGoid == 0);
+
+    // 3. At t = 5000 + kDelay, chest is due (barrel not due yet until 6000 + kDelay)
+    auto c = cm.CollectSpawnCandidates(5000 + kDelay, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.size() == 1 && c[0] == sChest);
+
+    // Chest MUST delete old opened Go + static SCID before cloning!
+    assert(cm.NeedsOldDeleteBeforeSpawn(sChest));
+    cm.MarkDeletingOld(sChest, 5000 + kDelay, /*scidDeletedNow=*/true);
+    assert(cm.Slots()[sChest].state == ContainerState::DeletingOld);
+    assert(cm.Slots()[sChest].staticScidDeleted);
+
+    // Before kDeleteSettleMs -> still DeletingOld
+    cm.UpdateDeletingOld(5000 + kDelay + 100, [](uint32_t) { return true; });
+    assert(cm.Slots()[sChest].state == ContainerState::DeletingOld);
+
+    // After kDeleteSettleMs AND old Go gone -> Ready with NeedsOldDeleteBeforeSpawn == false!
+    cm.UpdateDeletingOld(5000 + kDelay + 250, [](uint32_t) { return true; });
+    assert(cm.Slots()[sChest].state == ContainerState::Ready);
+    assert(!cm.NeedsOldDeleteBeforeSpawn(sChest));
+
+    // Spawn succeeds -> AliveRespawned, respawnCount == 1
+    assert(cm.OnSpawnSucceeded(sChest, 0xB001, 5000 + kDelay + 250));
+    assert(cm.Slots()[sChest].state == ContainerState::AliveRespawned);
+    assert(cm.Slots()[sChest].respawnCount == 1);
+
+    // Unlooted cloned chest unloads on frustum exit (after grace window) -> Ready immediately!
+    assert(!cm.OnMissingFromGoDb(sChest, /*lastNodeInAnyFrustum=*/false, 5000 + kDelay + 3000, kDelay));
+    assert(cm.Slots()[sChest].state == ContainerState::Ready);
+    assert(!cm.NeedsOldDeleteBeforeSpawn(sChest));
+
+    // Re-spawned chest is opened a second time -> NeedsOldDeleteBeforeSpawn is true (deletes clone 0xB002)
+    assert(cm.OnSpawnSucceeded(sChest, 0xB002, 5000 + kDelay + 4000));
+    assert(cm.MarkLooted(sChest, 5000 + kDelay + 10000, kDelay, 0xB002));
+    assert(cm.NeedsOldDeleteBeforeSpawn(sChest));
+
+    // 4. Breakable barrel does NOT need old delete before cloning
+    c = cm.CollectSpawnCandidates(6000 + kDelay, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.size() == 1 && c[0] == sBarrel);
+    assert(!cm.NeedsOldDeleteBeforeSpawn(sBarrel));
+    assert(cm.OnSpawnSucceeded(sBarrel, 0xB010, 6000 + kDelay));
+    assert(cm.GetStats().totalRespawns == 3);
+}
+
 int main() {
     TestTemplateClassification();
     TestStaticMonsterLifecycleAndProximity();
@@ -226,6 +315,7 @@ int main() {
     TestBossTimerAndUnloadedLazyRespawn();
     TestRepeatingGeneratorAdoptionAndCaps();
     TestRateLimitAndFailureBackoff();
+    TestContainerLifecycleAndDeleteBeforeClone();
     std::printf("respawn_test: ALL PASS\n");
     return 0;
 }
