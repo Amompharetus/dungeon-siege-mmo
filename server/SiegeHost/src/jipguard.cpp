@@ -413,8 +413,10 @@ static void JipStateTick() {
     if (n > 0) g_joinerSeen = true;
     if (readable && JipRealJoinUnderway(states, n)) {
         g_stateHeld = false;
-        if (cur != JG_WS_MP_INGAME_JIP && pending != JG_WS_MP_INGAME_JIP) WorldState_Request(ws, JG_WS_MP_INGAME_JIP);
-        Log("JipGuard: the joiner pressed Ready - entering the stock join state now (was %d).", cur);
+        if ((cur != JG_WS_MP_INGAME_JIP || pending == JG_WS_MP_INGAME) && pending != JG_WS_MP_INGAME_JIP) {
+            WorldState_Request(ws, JG_WS_MP_INGAME_JIP);
+        }
+        Log("JipGuard: the joiner pressed Ready - entering the stock join state now (was %d, pending %d).", cur, pending);
         return;
     }
     if (readable && g_joinerSeen && n == 0) {
@@ -444,16 +446,40 @@ void JG_JipTick() {
         }
     }
 
-    // Client check: if in ws_mp_ingame_jip but no JIP player exists (crashed/disconnected mid-join)
+    // 1.5.57 Client fix: if in ws_mp_ingame_jip (0x29) and no joiner is actively loading anymore
+    // (either all joiners vanished, OR a loader finished while another player is still sitting on
+    // the character select screen), immediately return the client to ws_mp_ingame (0x28). Leaving
+    // a client in 0x29 while unpaused blocks ~25 hardcoded DSLOA hotkey/UI checks (inventory I,
+    // potions, spells, map) until relog or world reset. If another chooser is still in staging
+    // (rearmHold=true), re-arm g_stateHeld so JipStateTick() re-enters 0x29 when they press Ready.
     if (Cfg().role == Role::Client && worldState == JG_WS_MP_INGAME_JIP) {
         int states[64];
         int n = 0;
         bool readable = ReadJipStates(states, 64, n);
-        if (readable && n == 0) {
-            DismissJipScreen();
+        bool rearmHold = false;
+        if (JipShouldClientReturnToIngame(worldState, states, n, readable, rearmHold)) {
+            bool wasPaid = g_paid;
             if (g_paid) { g_paid = false; DoSystemPause(false); }
-            WorldState_Request(wsObj, JG_WS_MP_INGAME);
-            Log("JipGuard: joiner vanished/crashed mid-join - restored ws_mp_ingame, dismissed UI, cleared input lock.");
+            g_owed = false;
+            g_quiet = false;
+            g_uiOwed = false;
+            g_deferring = -1;
+            DismissJipScreen();
+            if (rearmHold && g_statePatched) {
+                g_stateHeld = true;
+                g_joinerSeen = true;
+            }
+            int pending = *(int*)((char*)wsObj + 0x28);
+            if (pending != JG_WS_MP_INGAME) {
+                WorldState_Request(wsObj, JG_WS_MP_INGAME);
+                if (rearmHold) {
+                    Log("JipGuard: loader finished while %d player(s) still choosing - returning client to "
+                        "ws_mp_ingame (wasPaid=%d, rearmHold=1, pause count %d) so hotkeys stay working.",
+                        n, wasPaid ? 1 : 0, eng::GamePauseCount());
+                } else {
+                    Log("JipGuard: joiner vanished/crashed mid-join - restored ws_mp_ingame, dismissed UI, cleared input lock.");
+                }
+            }
             return;
         }
     }

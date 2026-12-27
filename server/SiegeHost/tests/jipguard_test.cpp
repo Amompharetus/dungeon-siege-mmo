@@ -120,6 +120,37 @@ int main() {
         check(JipRealJoinUnderway(ready, 2), "a loading joiner is a real join");
         check(!JipRealJoinUnderway(none, 0), "no joiners, no join");
     }
+
+    // --- 1.5.57: overlapping joins must return client from 0x29 -> 0x28 so hotkeys keep working --
+    {
+        bool rearm = false;
+        const int picking1[1] = {JG_WS_INVALID};
+        const int picking2[2] = {JG_WS_INVALID, 0x24};
+        const int loading[2]  = {JG_WS_INVALID, JG_WS_LOAD_MAP};
+        const int waiting[1]  = {JG_WS_WAIT_FOR_BEGIN};
+
+        // Loader finished while Player A is still on character select -> return to 0x28 and re-arm hold
+        check(JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, picking1, 1, true, rearm) && rearm,
+              "0x29 with 1 remaining chooser returns to 0x28 and re-arms hold");
+        check(JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, picking2, 2, true, rearm) && rearm,
+              "0x29 with 2 remaining choosers returns to 0x28 and re-arms hold");
+
+        // All joiners vanished -> return to 0x28 without re-arming hold
+        check(JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, nullptr, 0, true, rearm) && !rearm,
+              "0x29 with 0 joiners returns to 0x28 without re-arming hold");
+
+        // Someone is still actively loading -> stay in 0x29
+        check(!JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, loading, 2, true, rearm) && !rearm,
+              "0x29 while a joiner is loading stays in 0x29");
+        check(!JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, waiting, 1, true, rearm) && !rearm,
+              "0x29 while a joiner is waiting to begin stays in 0x29");
+
+        // Unreadable or already in 0x28 -> do nothing
+        check(!JipShouldClientReturnToIngame(JG_WS_MP_INGAME_JIP, picking1, 1, false, rearm) && !rearm,
+              "unreadable player list does not force client out of 0x29");
+        check(!JipShouldClientReturnToIngame(JG_WS_MP_INGAME, picking1, 1, true, rearm) && !rearm,
+              "already in 0x28 does not trigger return");
+    }
     printf("%s: %d checks passed, %d failed\n", g_fail ? "FAILED" : "ok", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

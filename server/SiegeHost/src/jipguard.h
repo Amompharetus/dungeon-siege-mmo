@@ -1,6 +1,6 @@
 // jipguard.h — the decision behind the staging-screen freeze fix (0.7.3).
 //
-// WHAT THE ENGINE DOES:
+// WHAT THE ENGINE DOES (RE-10):
 //   Server::OnConnectionCreated (0x0057160B) puts the world into ws_mp_ingame_jip (0x29) the moment a
 //   connection is created, and Server::RSCreatePlayer (0x00570AF7) flags the new Player as JIP because
 //   the world is in that state. The world only leaves 0x29 once no Player carries the JIP flag, and
@@ -75,4 +75,23 @@ inline bool JipShouldHold(int worldState, const int* jipStates, int n, bool play
     if (worldState != JG_WS_MP_INGAME_JIP) return false;  // engine would not freeze anyway
     if (!playersReadable) return true;                    // cannot tell -> behave exactly like stock
     return JipRealJoinUnderway(jipStates, n);             // a real join is under way
+}
+
+// 1.5.57, players' PCs only. While this client is in ws_mp_ingame_jip (0x29), check whether no
+// joiner is actively loading anymore (either every joiner vanished/finished, or only character-select
+// choosers remain). Returns true when the client must return from 0x29 to ws_mp_ingame (0x28) so
+// DSLOA's ~25 worldState==0x29 hotkey/UI gates (inventory, potions, spells, map) re-enable.
+// Sets outRearmHold = true when at least one chooser is still in staging (n > 0) so JipStateTick()
+// keeps watching them and re-enters 0x29 if/when they press Ready.
+inline bool JipShouldClientReturnToIngame(int worldState,
+                                          const int* jipStates,
+                                          int n,
+                                          bool playersReadable,
+                                          bool& outRearmHold) {
+    outRearmHold = false;
+    if (worldState != JG_WS_MP_INGAME_JIP) return false;
+    if (!playersReadable) return false;
+    if (JipRealJoinUnderway(jipStates, n)) return false;
+    outRearmHold = (n > 0);
+    return true;
 }
