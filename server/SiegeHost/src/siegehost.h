@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.55"
+#define SIEGEHOST_VERSION "1.5.56"
 
 enum class Role { None, Server, Client };
 
@@ -77,6 +77,13 @@ struct Config {
     int   gamepadShowHints   = 1;
     // [CharacterAbilities] (1.5.45 - configurable keyboard hotkeys; "Off"/"None" unbinds a slot)
     std::string abilityKeys[4] = { "Q", "W", "E", "R" };
+    // [Respawn] (1.5.56 - server-side monster respawn timer between scheduled world resets)
+    int         respawnEnabled         = 1;
+    int         respawnNormalSeconds   = 1800;  // 30 minutes
+    int         respawnBossSeconds     = 3600;  // 60 minutes
+    float       respawnMinPlayerDist   = 22.0f; // meters
+    std::string respawnBossTemplates   = "chicken_white_super,chicken_red_super,colonel_norick";
+    std::string respawnExcludeTemplates;
 };
 
 extern HWND g_gameHwnd;
@@ -141,3 +148,4 @@ bool JG_IsDpnidVerified(DWORD dpnid);
 #include "gamepad.h"
 #include "hosthide.h"
 #include "levelannounce.h"
+#include "respawn.h"

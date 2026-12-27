@@ -1,0 +1,231 @@
+#include "../src/respawn_logic.h"
+#include <cassert>
+#include <cstdio>
+
+using namespace respawn;
+
+static void TestTemplateClassification() {
+    auto bosses   = ParseTemplateList("chicken_white_super, chicken_red_super , Colonel_Norick ");
+    auto excludes = ParseTemplateList("custom_dummy_01, Quest_Npc_Evil");
+
+    assert(bosses.size() == 3);
+    assert(excludes.size() == 2);
+
+    // Normal monsters
+    assert(ClassifyMonster("krug_scavenger", false, bosses, excludes) == Category::Normal);
+    assert(ClassifyMonster("skeleton_archer", false, bosses, excludes) == Category::Normal);
+    assert(ClassifyMonster("bear", false, bosses, excludes) == Category::Normal);
+
+    // Bosses via immune_control, _boss, bigboss, or explicit BossTemplates
+    assert(ClassifyMonster("dragon", true, bosses, excludes) == Category::Boss);
+    assert(ClassifyMonster("krug_grunt_boss_01", false, bosses, excludes) == Category::Boss);
+    assert(ClassifyMonster("mmo_loa_dsx_shadow_bigboss", false, bosses, excludes) == Category::Boss);
+    assert(ClassifyMonster("chicken_white_super", false, bosses, excludes) == Category::Boss);
+    assert(ClassifyMonster("chicken_red_super", false, bosses, excludes) == Category::Boss);
+    assert(ClassifyMonster("colonel_norick", false, bosses, excludes) == Category::Boss);
+
+    // Excludes (explicit + defense-in-depth spell/orb/generator prefixes)
+    assert(ClassifyMonster("custom_dummy_01", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("quest_npc_evil", true, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("orb_fire", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("spell_summon_bear", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("generator_advanced_a2", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("gen_bush_krug", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster("", false, bosses, excludes) == Category::Exclude);
+    assert(ClassifyMonster(nullptr, false, bosses, excludes) == Category::Exclude);
+}
+
+static void TestStaticMonsterLifecycleAndProximity() {
+    Manager mgr;
+    const uint64_t kNorm = 1800000;
+    const uint64_t kBoss = 3600000;
+
+    Pos home{ 1.5f, 0.0f, -2.5f, 0x11111111u };
+    Quat orient{ 0.0f, 0.707f, 0.0f, 0.707f };
+
+    // 1. Track static monster at homePos
+    size_t s0 = mgr.TrackAlive(0x1001, 0xABCD0001u, "krug_grunt", false, home, orient, 1000);
+    assert(s0 == 0);
+    assert(mgr.Slots().size() == 1);
+
+    // 2. Monster chases player to another node — homePos MUST stay original, lastSeenNode updates
+    Pos chased{ 10.0f, 0.0f, 15.0f, 0x22222222u };
+    size_t s0Again = mgr.TrackAlive(0x1001, 0xABCD0001u, "krug_grunt", false, chased, orient, 2000);
+    assert(s0Again == 0);
+    assert(mgr.Slots()[0].homePos.node == 0x11111111u);
+    assert(mgr.Slots()[0].homePos.x == 1.5f);
+    assert(mgr.Slots()[0].lastSeenNode == 0x22222222u);
+
+    // 3. Monster dies at t=5000 -> Pending until 5000 + kNorm
+    assert(mgr.MarkDead(0, 5000, kNorm, kBoss));
+    assert(!mgr.MarkDead(0, 5100, kNorm, kBoss));  // idempotent
+    assert(mgr.Slots()[0].state == SlotState::Pending);
+    assert(mgr.Slots()[0].respawnAtMs == 5000 + kNorm);
+
+    // 4. Before timer expires: no candidates
+    auto c = mgr.CollectSpawnCandidates(5000 + kNorm - 1, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.empty());
+
+    // 5. Timer expires, node loaded, BUT player is within MinPlayerDistance -> promoted to Ready, held!
+    c = mgr.CollectSpawnCandidates(5000 + kNorm, [](uint32_t) { return true; }, [](const Pos&) { return true; }, 4);
+    assert(c.empty());
+    assert(mgr.Slots()[0].state == SlotState::Ready);
+
+    // 6. Player steps >22m away -> candidate returned immediately!
+    c = mgr.CollectSpawnCandidates(5000 + kNorm + 250, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.size() == 1 && c[0] == 0);
+
+    // 7. Spawn succeeds with newGoid (scid=INVALID on clones) -> AliveRespawned, 1-to-1 slot count!
+    assert(mgr.OnSpawnSucceeded(0, 0x2002, 5000 + kNorm + 250));
+    assert(mgr.Slots()[0].state == SlotState::AliveRespawned);
+    assert(mgr.Slots()[0].respawnCount == 1);
+    assert(mgr.FindByGoid(0x2002) == 0);
+
+    // Next scan sees the respawned clone (scid=0xFFFFFFFF) -> reuses slot 0, zero duplicate!
+    size_t seenClone = mgr.TrackAlive(0x2002, kInvalidScid, "krug_grunt", false, home, orient, 5000 + kNorm + 500);
+    assert(seenClone == 0);
+    assert(mgr.Slots().size() == 1);
+
+    // 8. Second kill reuses the same slot cleanly
+    assert(mgr.MarkDead(0, 5000 + kNorm + 10000, kNorm, kBoss));
+    assert(mgr.Slots().size() == 1);
+    assert(mgr.GetStats().totalDeaths == 2);
+}
+
+static void TestFrustumUnloadVsGibbing() {
+    Manager mgr;
+    const uint64_t kNorm = 1800000;
+    const uint64_t kBoss = 3600000;
+    Pos pos{ 0, 0, 0, 0x33333333u };
+    Quat q{};
+
+    // Case A: Static alive original unloads -> stays AliveOriginal (liveGoid=0), NO duplicate respawn!
+    size_t sStatic = mgr.TrackAlive(0x101, 0xAAA1u, "wolf_gray", false, pos, q, 1000);
+    mgr.OnMissingFromGoDb(sStatic, /*lastNodeInAnyFrustum=*/false, 2000, kNorm, kBoss);
+    assert(mgr.Slots()[sStatic].state == SlotState::AliveOriginal);
+    assert(mgr.Slots()[sStatic].liveGoid == 0);
+    auto due = mgr.CollectSpawnCandidates(99999999ULL, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(due.empty());
+
+    // When DS1 reloads static scid with a new goid -> rebinds slot cleanly
+    size_t rebound = mgr.TrackAlive(0x102, 0xAAA1u, "wolf_gray", false, pos, q, 3000);
+    assert(rebound == sStatic);
+    assert(mgr.Slots().size() == 1);
+
+    // Case B: Static alive disappears while node IS STILL LOADED -> exploded/gibbed -> Pending!
+    mgr.OnMissingFromGoDb(sStatic, /*lastNodeInAnyFrustum=*/true, 4000, kNorm, kBoss);
+    assert(mgr.Slots()[sStatic].state == SlotState::Pending);
+    assert(mgr.Slots()[sStatic].respawnAtMs == 4000 + kNorm);
+
+    // Case C: Respawned clone unloads while alive (after grace window) -> Ready immediately so it returns on visit!
+    assert(mgr.OnSpawnSucceeded(sStatic, 0x103, 5000 + kNorm));
+    // Within 2s grace window -> ignored
+    mgr.OnMissingFromGoDb(sStatic, false, 5000 + kNorm + 500, kNorm, kBoss);
+    assert(mgr.Slots()[sStatic].state == SlotState::AliveRespawned);
+    // After 2s grace window -> Ready!
+    mgr.OnMissingFromGoDb(sStatic, false, 5000 + kNorm + 2500, kNorm, kBoss);
+    assert(mgr.Slots()[sStatic].state == SlotState::Ready);
+
+    // Case D: Generator-spawned mob (scid=0) unloads while alive -> Ready immediately so region stays populated!
+    Pos pos2{ 4.0f, 0.0f, 4.0f, 0x44444444u };
+    size_t sGen = mgr.TrackAlive(0x201, 0, "krug_scout", false, pos2, q, 10000);
+    assert(sGen == 1);
+    mgr.OnMissingFromGoDb(sGen, false, 15000, kNorm, kBoss);
+    assert(mgr.Slots()[sGen].state == SlotState::Ready);
+}
+
+static void TestBossTimerAndUnloadedLazyRespawn() {
+    Manager mgr;
+    const uint64_t kNorm = 8000;
+    const uint64_t kBoss = 16000;
+    Pos pos{ 2.0f, 0.0f, 2.0f, 0x55555555u };
+    Quat q{};
+
+    size_t sBoss = mgr.TrackAlive(0x301, 0xBBB1u, "chicken_white_super", true, pos, q, 1000);
+    assert(mgr.MarkDead(sBoss, 2000, kNorm, kBoss));
+    assert(mgr.Slots()[sBoss].respawnAtMs == 2000 + kBoss);
+
+    // At t = 2000 + kNorm (normal timer), boss is NOT ready!
+    auto c = mgr.CollectSpawnCandidates(2000 + kNorm, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.empty());
+    assert(mgr.Slots()[sBoss].state == SlotState::Pending);
+
+    // At t = 2000 + kBoss, node is UNLOADED -> promoted to Ready, NOT spawned!
+    c = mgr.CollectSpawnCandidates(2000 + kBoss, [](uint32_t) { return false; }, [](const Pos&) { return false; }, 4);
+    assert(c.empty());
+    assert(mgr.Slots()[sBoss].state == SlotState::Ready);
+
+    // Later, a real player's frustum loads the node (outside MinPlayerDistance) -> spawns immediately!
+    c = mgr.CollectSpawnCandidates(2000 + kBoss + 60000, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.size() == 1 && c[0] == sBoss);
+}
+
+static void TestRepeatingGeneratorAdoptionAndCaps() {
+    Manager mgr;
+    const uint64_t kNorm = 1800000;
+    const uint64_t kBoss = 3600000;
+    Pos pos{ 5.0f, 0.0f, 5.0f, 0x66666666u };
+    Quat q{};
+
+    size_t s0 = mgr.TrackAlive(0x401, 0, "skeleton", false, pos, q, 1000);
+    assert(mgr.MarkDead(s0, 2000, kNorm, kBoss));
+    assert(mgr.Slots()[s0].state == SlotState::Pending);
+
+    // Repeating generator spawns a fresh skeleton 1m away on the same node while Pending -> adopts slot 0!
+    Pos nearPos{ 5.5f, 0.0f, 5.5f, 0x66666666u };
+    size_t adopted = mgr.TrackAlive(0x402, kSpawnedScid, "skeleton", false, nearPos, q, 5000);
+    assert(adopted == s0);
+    assert(mgr.Slots().size() == 1);
+    assert(mgr.Slots()[s0].state == SlotState::AliveOriginal);
+    assert(mgr.GetStats().totalAdopted == 1);
+
+    // Two distinct SCID_SPAWNED (0xFFFFFFFE) generator actors MUST get distinct slots (never collide on scidIndex_)!
+    Pos genA{ 1.0f, 0.0f, 1.0f, 0x66666667u };
+    Pos genB{ 8.0f, 0.0f, 8.0f, 0x66666667u };
+    size_t sa = mgr.TrackAlive(0x410, kSpawnedScid, "krug_scout", false, genA, q, 6000);
+    size_t sb = mgr.TrackAlive(0x411, kSpawnedScid, "krug_grunt", false, genB, q, 6000);
+    assert(sa != sb && sa != kNoSlot && sb != kNoSlot);
+    assert(mgr.Slots()[sa].scid == 0 && mgr.Slots()[sb].scid == 0);
+
+    // Per-node cap check (kMaxSlotsPerNode = 32)
+    Pos capNode{ 0.0f, 0.0f, 0.0f, 0x77777777u };
+    for (uint32_t i = 0; i < kMaxSlotsPerNode; ++i) {
+        size_t s = mgr.TrackAlive(0x5000 + i, 0, "krug_dog", false, capNode, q, 1000);
+        assert(s != kNoSlot);
+    }
+    size_t over = mgr.TrackAlive(0x6000, 0, "krug_dog", false, capNode, q, 1000);
+    assert(over == kNoSlot);
+    assert(mgr.GetStats().totalCapped == 1);
+}
+
+static void TestRateLimitAndFailureBackoff() {
+    Manager mgr;
+    const uint64_t kNorm = 1000;
+    Pos p{ 0, 0, 0, 0x88888888u };
+    Quat q{};
+
+    for (uint32_t i = 0; i < 10; ++i) {
+        size_t s = mgr.TrackAlive(0x7000 + i, 0xC000 + i, "krug_grunt", false, p, q, 100);
+        mgr.MarkDead(s, 200, kNorm, kNorm * 2);
+    }
+    // Rate limited to 4 per tick
+    auto c = mgr.CollectSpawnCandidates(2000, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4);
+    assert(c.size() == 4);
+
+    // Failed clone backs off 5s
+    mgr.OnSpawnFailed(c[0], 2000);
+    assert(mgr.Slots()[c[0]].state == SlotState::Ready);
+    assert(mgr.Slots()[c[0]].respawnAtMs == 2000 + kFailedRetryMs);
+    assert(mgr.GetStats().totalCloneFails == 1);
+}
+
+int main() {
+    TestTemplateClassification();
+    TestStaticMonsterLifecycleAndProximity();
+    TestFrustumUnloadVsGibbing();
+    TestBossTimerAndUnloadedLazyRespawn();
+    TestRepeatingGeneratorAdoptionAndCaps();
+    TestRateLimitAndFailureBackoff();
+    std::printf("respawn_test: ALL PASS\n");
+    return 0;
+}

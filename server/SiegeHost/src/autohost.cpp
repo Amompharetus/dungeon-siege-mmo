@@ -260,6 +260,7 @@ void WriteHeartbeat(const char* ws, const char* phase) {
         fputs(JipQueueHeartbeatLines().c_str(), f);
         fputs(WorldLevelHeartbeatLines().c_str(), f);
         fputs(PvpZoneHeartbeatLines().c_str(), f);
+        fputs(Respawn_HeartbeatLines().c_str(), f);
         fclose(f);
     }
 }
