@@ -606,13 +606,18 @@ func (p *Portal) handleShardHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/manifest — every file under update_dir with its SHA-256. The launcher downloads what differs from
 // /files/<path> (paths are relative to the player's game folder, "/" separated).
+// Files under updates/optional/<pack>/<rel> are excluded from the default files list and exposed
+// under optional_packs[<pack>] so opt-in packs (such as optional language packs) are only
+// downloaded when a player enables them in SiegeLauncher.
 func (p *Portal) handleManifest(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
 		Path   string `json:"path"`
+		URL    string `json:"url,omitempty"`
 		Size   int64  `json:"size"`
 		SHA256 string `json:"sha256"`
 	}
 	var files []entry
+	optionalPacks := map[string][]entry{}
 	root := p.cfg.UpdateDir
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -624,13 +629,38 @@ func (p *Portal) handleManifest(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		sum, size, err := p.fileHash(path)
-		if err == nil {
-			files = append(files, entry{Path: rel, Size: size, SHA256: sum})
+		if err != nil {
+			return nil
 		}
+		if strings.HasPrefix(rel, "optional/") {
+			rest := strings.TrimPrefix(rel, "optional/")
+			slash := strings.IndexByte(rest, '/')
+			if slash > 0 && slash < len(rest)-1 {
+				pack := strings.ToLower(rest[:slash])
+				targetPath := rest[slash+1:]
+				optionalPacks[pack] = append(optionalPacks[pack], entry{
+					Path:   targetPath,
+					URL:    rel,
+					Size:   size,
+					SHA256: sum,
+				})
+			}
+			return nil
+		}
+		files = append(files, entry{Path: rel, Size: size, SHA256: sum})
 		return nil
 	})
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	jsonOut(w, map[string]any{"portal_version": version, "files": files})
+	for pack := range optionalPacks {
+		list := optionalPacks[pack]
+		sort.Slice(list, func(i, j int) bool { return list[i].Path < list[j].Path })
+		optionalPacks[pack] = list
+	}
+	out := map[string]any{"portal_version": version, "files": files}
+	if len(optionalPacks) > 0 {
+		out["optional_packs"] = optionalPacks
+	}
+	jsonOut(w, out)
 }
 
 var hashCache sync.Map // path -> [modtime, size, sha]
