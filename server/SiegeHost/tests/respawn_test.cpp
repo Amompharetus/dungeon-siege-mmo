@@ -308,6 +308,69 @@ static void TestContainerLifecycleAndDeleteBeforeClone() {
     assert(cm.GetStats().totalRespawns == 3);
 }
 
+static void TestShadowjumperArenaGateAndWakeLifecycle() {
+    // 1. Template & node helpers (Regular / Veteran / Elite)
+    assert(IsShadowjumperTemplate(ToLowerTrim("mmo_loa_dsx_shadow_bigboss")));
+    assert(IsShadowjumperTemplate(ToLowerTrim("2W_mmo_loa_dsx_shadow_bigboss")));
+    assert(IsShadowjumperTemplate(ToLowerTrim("3W_mmo_loa_dsx_shadow_bigboss")));
+    assert(!IsShadowjumperTemplate(ToLowerTrim("mmo_loa_dsx_elemental_air")));
+
+    assert(IsStaleShadowjumperDropTemplate("mmo_loa_st_stars"));
+    assert(IsStaleShadowjumperDropTemplate("2W_mmo_loa_st_stars"));
+    assert(IsStaleShadowjumperDropTemplate("3W_mmo_loa_st_stars"));
+    assert(!IsStaleShadowjumperDropTemplate("st_ra_g_c_s_fin"));
+    assert(!IsStaleShadowjumperDropTemplate(nullptr));
+
+    assert(IsClockroomFloorNode(0xFB29A2C7u));
+    assert(IsClockroomFloorNode(0x553A0FB2u));
+    assert(IsClockroomFloorNode(0x66FB9782u));
+    assert(IsClockroomFloorNode(0x23135DFBu));
+    assert(!IsClockroomFloorNode(0x33BB9AD9u));  // boss entry ramp, not floor
+    assert(IsClockroomBossArenaNode(0x33BB9AD9u));
+    assert(!IsClockroomBossArenaNode(0x9FE2E888u));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(0xF081318Du));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(0x00E4C470u));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(0x2E8F489Du));  // upper catwalk
+
+    // 2. Shadowjumper first seen mid-chase on another floor quadrant -> anchored to canonical spawn pos
+    Manager mgr;
+    const uint64_t kDelay = 1800000;
+    Pos chasedPos{ 5.0f, 0.0f, 12.0f, 0x66FB9782u };
+    Quat chasedOrient{ 0.0f, 1.0f, 0.0f, 0.0f };
+    size_t sSj = mgr.TrackAlive(0xD001, 0x0B8000BBu, "mmo_loa_dsx_shadow_bigboss", true, chasedPos, chasedOrient, 1000);
+    assert(sSj == 0);
+    assert(mgr.Slots()[sSj].homePos.node == 0xFB29A2C7u);
+    assert(mgr.Slots()[sSj].homePos.x < -8.0f && mgr.Slots()[sSj].homePos.x > -8.5f);
+    assert(mgr.Slots()[sSj].lastSeenNode == 0x66FB9782u);
+
+    // 3. Killed -> Ready after 30 min -> blocked while players are only on upper catwalk!
+    assert(mgr.MarkDead(sSj, 5000, kDelay, kDelay));
+    std::vector<uint32_t> catwalkPlayers = { 0x9FE2E888u, 0xF081318Du };
+    auto gate = [&](const Slot& s) {
+        if (IsShadowjumperTemplate(s.templateLower) && IsClockroomFloorNode(s.homePos.node)) {
+            return AnyPlayerInClockroomBossArena(catwalkPlayers);
+        }
+        return true;
+    };
+    auto c = mgr.CollectSpawnCandidates(5000 + kDelay, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4, gate);
+    assert(c.empty());
+    assert(mgr.Slots()[sSj].state == SlotState::Ready);
+
+    // 4. Player steps onto boss ramp (0x33BB9AD9) -> Shadowjumper immediately eligible!
+    catwalkPlayers.push_back(0x33BB9AD9u);
+    c = mgr.CollectSpawnCandidates(5000 + kDelay + 250, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4, gate);
+    assert(c.size() == 1 && c[0] == sSj);
+
+    // 5. OnSpawnSucceeded arms needsWakeCheck; ClearWakeCheck / MarkDead clear it cleanly
+    assert(mgr.OnSpawnSucceeded(sSj, 0xD002, 5000 + kDelay + 250));
+    assert(mgr.Slots()[sSj].needsWakeCheck);
+    assert(!mgr.Slots()[sSj].wokeStartupReveal);
+    mgr.MarkWokeStartupReveal(sSj);
+    assert(mgr.Slots()[sSj].wokeStartupReveal);
+    mgr.ClearWakeCheck(sSj);
+    assert(!mgr.Slots()[sSj].needsWakeCheck);
+}
+
 int main() {
     TestTemplateClassification();
     TestStaticMonsterLifecycleAndProximity();
@@ -316,6 +379,7 @@ int main() {
     TestRepeatingGeneratorAdoptionAndCaps();
     TestRateLimitAndFailureBackoff();
     TestContainerLifecycleAndDeleteBeforeClone();
+    TestShadowjumperArenaGateAndWakeLifecycle();
     std::printf("respawn_test: ALL PASS\n");
     return 0;
 }

@@ -53,7 +53,10 @@ static constexpr size_t   kMaxSlotsPerNode      = 32;
 static constexpr size_t   kMaxTotalSlots        = 16384;
 static constexpr uint64_t kSpawnGraceMs         = 2000;
 static constexpr uint64_t kFailedRetryMs        = 5000;
+static constexpr uint64_t kWakeCheckMinMs       = 1500;
+static constexpr uint64_t kWakeCheckWindowMs    = 5000;
 static constexpr float    kAdoptSameNodeRadSq   = 3.0f * 3.0f;
+static constexpr float    kShadowjumperMinDist  = 8.0f;
 
 inline std::string ToLowerTrim(const std::string& in) {
     size_t b = 0;
@@ -90,6 +93,44 @@ inline bool StartsWith(const std::string& s, const char* prefix) {
     return true;
 }
 
+// Great Clock boss room (a9_r3_clockroom) node geometry:
+//   - Lower arena floor quadrants (y ~= 0.0): 0xFB29A2C7, 0x553A0FB2, 0x66FB9782, 0x23135DFB
+//   - Boss entry ramp from upper catwalk (holds Run #1 reveal trigger 0x0B8000C9): 0x33BB9AD9
+//   - Upper catwalk ring (y ~= 4.51): 0x9FE2E888, 0xF081318D, 0x00E4C470, 0x2E8F489D
+inline bool IsClockroomFloorNode(uint32_t node) {
+    return node == 0xFB29A2C7u || node == 0x553A0FB2u ||
+           node == 0x66FB9782u || node == 0x23135DFBu;
+}
+
+inline bool IsClockroomBossArenaNode(uint32_t node) {
+    return IsClockroomFloorNode(node) || node == 0x33BB9AD9u;
+}
+
+inline bool IsShadowjumperTemplate(const std::string& tplLower) {
+    return tplLower.find("dsx_shadow_bigboss") != std::string::npos;
+}
+
+inline bool IsStaleShadowjumperDropTemplate(const char* templateName) {
+    if (!templateName || !*templateName) return false;
+    std::string tpl = ToLowerTrim(templateName);
+    return tpl.find("st_stars") != std::string::npos;
+}
+
+inline Pos CanonicalShadowjumperPos() {
+    return Pos{ -8.23819f, -0.00215f, 7.37837f, 0xFB29A2C7u };
+}
+
+inline Quat CanonicalShadowjumperOrient() {
+    return Quat{ 0.0f, -0.92388f, 0.0f, -0.382683f };
+}
+
+inline bool AnyPlayerInClockroomBossArena(const std::vector<uint32_t>& alivePlayerNodes) {
+    for (uint32_t n : alivePlayerNodes) {
+        if (IsClockroomBossArenaNode(n)) return true;
+    }
+    return false;
+}
+
 inline Category ClassifyMonster(const char* templateName,
                                 bool hasImmuneControl,
                                 const std::unordered_set<std::string>& bossSet,
@@ -124,9 +165,11 @@ struct Slot {
     Quat        homeOrient;
     uint32_t    lastSeenNode = 0;
     SlotState   state        = SlotState::AliveOriginal;
-    uint64_t    respawnAtMs  = 0;
-    uint64_t    spawnedAtMs  = 0;
-    uint32_t    respawnCount = 0;
+    uint64_t    respawnAtMs       = 0;
+    uint64_t    spawnedAtMs       = 0;
+    uint32_t    respawnCount      = 0;
+    bool        needsWakeCheck    = false;  // post-spawn wake-guard for job_startup_reveal.skrit templates
+    bool        wokeStartupReveal = false;
 };
 
 struct Stats {
@@ -211,7 +254,15 @@ public:
         }
 
         // 4. Create new slot (subject to anti-runaway global and per-node caps).
-        if (slots_.size() >= kMaxTotalSlots || nodeCounts_[pos.node] >= kMaxSlotsPerNode) {
+        Pos  homePos    = pos;
+        Quat homeOrient = orient;
+        if (IsShadowjumperTemplate(tplLower) && IsClockroomFloorNode(pos.node)) {
+            // Anchor Shadowjumper to his canonical map spawn point even if first seen mid-chase.
+            homePos    = CanonicalShadowjumperPos();
+            homeOrient = CanonicalShadowjumperOrient();
+        }
+
+        if (slots_.size() >= kMaxTotalSlots || nodeCounts_[homePos.node] >= kMaxSlotsPerNode) {
             ++totalCapped_;
             return kNoSlot;
         }
@@ -223,8 +274,8 @@ public:
         s.templateName  = templateName;
         s.templateLower = std::move(tplLower);
         s.isBoss        = isBoss;
-        s.homePos       = pos;
-        s.homeOrient    = orient;
+        s.homePos       = homePos;
+        s.homeOrient    = homeOrient;
         s.lastSeenNode  = pos.node;
         s.state         = SlotState::AliveOriginal;
         s.spawnedAtMs   = nowMs;
@@ -232,7 +283,7 @@ public:
 
         goidIndex_[goid] = idx;
         if (scid != 0) scidIndex_[scid] = idx;
-        nodeCounts_[pos.node]++;
+        nodeCounts_[homePos.node]++;
         return idx;
     }
 
@@ -247,8 +298,10 @@ public:
             s.liveGoid = 0;
         }
         uint64_t delay = s.isBoss ? bossDelayMs : normalDelayMs;
-        s.state       = SlotState::Pending;
-        s.respawnAtMs = nowMs + delay;
+        s.state             = SlotState::Pending;
+        s.respawnAtMs       = nowMs + delay;
+        s.needsWakeCheck    = false;
+        s.wokeStartupReveal = false;
         ++totalDeaths_;
         return true;
     }
@@ -281,7 +334,8 @@ public:
 
         // Terrain node unloaded because all frustums left the region.
         goidIndex_.erase(s.liveGoid);
-        s.liveGoid = 0;
+        s.liveGoid       = 0;
+        s.needsWakeCheck = false;
 
         if (s.state == SlotState::AliveRespawned || s.scid == 0) {
             // Cloned actors and one-shot generator actors are NOT reloaded from disk by DS1 when
@@ -305,7 +359,8 @@ public:
         uint64_t nowMs,
         const std::function<bool(uint32_t node)>& isRealPlayerNodeLoaded,
         const std::function<bool(const Pos& pos)>& isPlayerTooClose,
-        size_t maxPerTick) {
+        size_t maxPerTick,
+        const std::function<bool(const Slot& slot)>& extraSpawnGate = nullptr) {
         PromoteDueToReady(nowMs);
         std::vector<size_t> out;
         const size_t n = slots_.size();
@@ -318,6 +373,7 @@ public:
             if (s.state != SlotState::Ready) continue;
             if (nowMs < s.respawnAtMs) continue;  // retry backoff after a failed clone
             if (!isRealPlayerNodeLoaded(s.homePos.node)) continue;
+            if (extraSpawnGate && !extraSpawnGate(s)) continue;
             if (isPlayerTooClose(s.homePos)) continue;
             out.push_back(idx);
         }
@@ -330,15 +386,25 @@ public:
         if (idx >= slots_.size() || !newGoid || newGoid == kInvalidGoid) return false;
         Slot& s = slots_[idx];
         if (s.liveGoid != 0) goidIndex_.erase(s.liveGoid);
-        s.state        = SlotState::AliveRespawned;
-        s.liveGoid     = newGoid;
-        s.lastSeenNode = s.homePos.node;
-        s.spawnedAtMs  = nowMs;
-        s.respawnAtMs  = 0;
+        s.state             = SlotState::AliveRespawned;
+        s.liveGoid          = newGoid;
+        s.lastSeenNode      = s.homePos.node;
+        s.spawnedAtMs       = nowMs;
+        s.respawnAtMs       = 0;
+        s.needsWakeCheck    = true;
+        s.wokeStartupReveal = false;
         ++s.respawnCount;
         goidIndex_[newGoid] = idx;
         ++totalRespawns_;
         return true;
+    }
+
+    void MarkWokeStartupReveal(size_t idx) {
+        if (idx < slots_.size()) slots_[idx].wokeStartupReveal = true;
+    }
+
+    void ClearWakeCheck(size_t idx) {
+        if (idx < slots_.size()) slots_[idx].needsWakeCheck = false;
     }
 
     void OnSpawnFailed(size_t idx, uint64_t nowMs) {

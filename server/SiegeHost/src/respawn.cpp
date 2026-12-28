@@ -43,22 +43,44 @@ static constexpr DWORD  kStartupSettleMs   = 3000;
 static constexpr size_t kMaxSpawnsPerTick  = 4;
 static constexpr int    kAlignEvil         = 2;   // eActorAlignment: 0=AA_GOOD, 1=AA_NEUTRAL, 2=AA_EVIL
 static constexpr int    kLifeAliveConsc    = 1;   // eLifeState: 1=LS_ALIVE_CONSCIOUS
+static constexpr int    kJobQAction        = 1;   // eJobQ: 0=JQ_BRAIN, 1=JQ_ACTION (verified at 0x005DBF7A)
+static constexpr int    kJatStartup        = 29;  // eJobAbstractType: JAT_STARTUP (job_startup_reveal.skrit)
 
 // ---- Verified DSLOA.exe v1.50 engine bindings ----
 const auto Go_IsActor                  = (bool(__thiscall*)(void* go))0x00539442;
 const auto Go_IsBreakable              = (bool(__thiscall*)(void* go))0x005394AA;
 const auto Go_IsContainer              = (bool(__thiscall*)(void* go))0x0053952E;
 const auto Go_IsUsable                 = (bool(__thiscall*)(void* go))0x005397C4;
+const auto Go_IsInsideInventory        = (bool(__thiscall*)(void* go))0x0047C07D;
 const auto Go_HasStore                 = (bool(__thiscall*)(void* go))0x0047C280;
 const auto Go_GetLifeState             = (int(__thiscall*)(void* go))0x00539405;
 const auto Go_TemplateName             = (const char*(__thiscall*)(void* go))0x005390A3;
 const auto Go_GetScid                  = (uint32_t(__thiscall*)(void* go))0x00470BA3;
 
 const auto GoActor_GetAlignment        = (int(__thiscall*)(void* actor))0x005E4E72;
+const auto GoActor_SSetAlignment       = (void(__thiscall*)(void* actor, int align))0x005BDE2D;
 const auto GoActor_HasGenericState     = (bool(__thiscall*)(void* actor, const char* name))0x005BD57A;
 
+const auto GoAspect_GetIsVisible       = (bool(__thiscall*)(void* aspect))0x00532072;
+const auto GoAspect_SSetIsVisible      = (void(__thiscall*)(void* aspect, bool vis))0x00532098;
 const auto GoAspect_GetIsInvincible    = (bool(__thiscall*)(void* aspect))0x00471131;
+const auto GoAspect_SetIsInvincible    = (void(__thiscall*)(void* aspect, bool inv))0x004711BA;
 const auto GoAspect_GetIsSelectable    = (bool(__thiscall*)(void* aspect))0x0047113B;
+const auto GoAspect_SSetIsSelectable   = (void(__thiscall*)(void* aspect, bool sel))0x00532278;
+const auto GoAspect_GetAspectPtr       = (void*(__thiscall*)(void* aspect))0x004468C3;
+const auto NemaAspect_SetHideMeshFlag  = (void(__thiscall*)(void* nemaAsp, bool hide))0x0069B89E;
+
+const auto GoMind_GetFrontActionJat            = (int(__thiscall*)(void* mind))0x005DBF7A;
+const auto GoMind_GetFrontJob                  = (void*(__thiscall*)(void* mind, int jobQ))0x005DBF4E;
+const auto GoMind_GetMayAttack                 = (bool(__thiscall*)(void* mind))0x0049911C;
+const auto GoMind_SetMayAttack                 = (void(__thiscall*)(void* mind, bool allow))0x00499135;
+const auto GoMind_GetMayBeAttacked             = (bool(__thiscall*)(void* mind))0x0049914F;
+const auto GoMind_SetMayBeAttacked             = (void(__thiscall*)(void* mind, bool allow))0x0049915B;
+const auto GoMind_SetActorAutoFidgets          = (void(__thiscall*)(void* mind, bool allow))0x00499035;
+const auto GoMind_ResetSensors                 = (void(__thiscall*)(void* mind))0x005E1B8C;
+const auto GoMind_ReqResetSensorsSelfAndVisible = (void(__thiscall*)(void* mind))0x005DBC30;
+const auto Job_MarkForDeletion                 = (void(__thiscall*)(void* job))0x005F8606;
+const auto MCPManager_Flush                    = (bool(__thiscall*)(void* mcp, uint32_t goid))0x00473324;
 
 const auto GoCommon_GetMembership      = (const void*(__thiscall*)(void* common))0x00498AAA;
 const auto Membership_Contains         = (bool(__thiscall*)(const void* mem, const eng::gpstring* s))0x0053F60D;
@@ -66,10 +88,13 @@ const auto Membership_Contains         = (bool(__thiscall*)(const void* mem, con
 const auto GoPlacement_GetPosition     = (const respawn::Pos*(__thiscall*)(void* placement))0x00540DFE;
 const auto GoPlacement_GetOrientation  = (const respawn::Quat*(__thiscall*)(void* placement))0x00540E19;
 
-const auto GoDb_FindGo                 = (void*(__thiscall*)(void* godb, DWORD goid))0x00550A6B;
-const auto GoDb_SCloneGo               = (uint32_t(__thiscall*)(void* godb, const void* req, const char* tmpl))0x0054A356;
-const auto GoDb_SMarkForDeletionScid   = (void(__thiscall*)(void* godb, uint32_t scid))0x00471520;
-const auto GoDb_SMarkForDeletionGoid   = (void(__thiscall*)(void* godb, uint32_t goid))0x00471532;
+const auto GoDb_FindGo                                 = (void*(__thiscall*)(void* godb, DWORD goid))0x00550A6B;
+const auto GoDb_SCloneGo                               = (uint32_t(__thiscall*)(void* godb, const void* req, const char* tmpl))0x0054A356;
+// 1.5.58: Always use SMarkGoAndChildrenForDeletion so reloaded opened static chests whose
+// GoInventory::CommitCreation re-rolled [pcontent] children delete their children cleanly instead
+// of detaching & dropping them onto the ground under the newly respawned closed chest.
+const auto GoDb_SMarkGoAndChildrenForDeletionScid      = (void(__thiscall*)(void* godb, uint32_t scid))0x004715D4;
+const auto GoDb_SMarkGoAndChildrenForDeletionGoid      = (void(__thiscall*)(void* godb, uint32_t goid))0x004715E6;
 
 const auto MakeCloneReq                = (void*(__cdecl*)())0x005459B2;
 const auto CloneReq_SetStartingPos     = (void(__thiscall*)(void* req, const void* pos))0x00544F77;
@@ -537,22 +562,197 @@ void UpdateTrackedContainers(void* godb, uint64_t nowMs) {
     }
 }
 
+// 1.5.58: Wake freshly respawned monsters that use job_startup_reveal.skrit (JAT_STARTUP == 29).
+// Without this, two vanilla DS1 issues break respawned reveal monsters (Clockwork Golems, Air
+// Elementals, Scorpiots, Wraiths, Drakes, Furies, Dragon, Lost Queen, Droogs, Seck, etc.):
+//   1. If an ally spots a player and sends WE_ALERT_ENEMY_SPOTTED, brain_hero.skrit clears
+//      JQ_ACTION with RSGuard(QP_CLEAR) before Wakeup$ runs, leaving the monster permanently
+//      stuck with sel=0, invinc=1, mayAtk=0, mayBeAtk=0 while wandering passively via job_fidget.
+//   2. Templates with ?activate=true stay sleeping/neutral forever because the one-shot map
+//      activation trigger already fired on Run #1.
+// Because every tracked slot was ALREADY awake, AA_EVIL, selectable, and non-invincible when first
+// seen, canceling JAT_STARTUP and restoring combat-ready state on freshly respawned clones is safe
+// and never interferes with untouched original quest/NIS actors.
+void WakeRespawnedMonsters(void* godb, uint64_t nowMs) {
+    const size_t n = g_mgr.Slots().size();
+    for (size_t i = 0; i < n; ++i) {
+        const respawn::Slot& s = g_mgr.Slots()[i];
+        if (s.state != respawn::SlotState::AliveRespawned || !s.needsWakeCheck) continue;
+        if (s.liveGoid == 0) {
+            g_mgr.ClearWakeCheck(i);
+            continue;
+        }
+        uint64_t ageMs = (nowMs >= s.spawnedAtMs) ? (nowMs - s.spawnedAtMs) : 0;
+        void* go = GoDb_FindGo(godb, s.liveGoid);
+        if (!go || !MemReadable(go, 0x9C)) {
+            if (ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
+            continue;
+        }
+        if ((*((const BYTE*)go + 0x96) & 8) != 0 || !Go_IsActor(go) ||
+            Go_GetLifeState(go) != kLifeAliveConsc) {
+            g_mgr.ClearWakeCheck(i);
+            continue;
+        }
+
+        void* actor  = *(void**)go;
+        void* aspect = *(void**)((BYTE*)go + 0x04);
+        void* mind   = *(void**)((BYTE*)go + 0x34);
+        if (!actor || !MemReadable(actor, 0x58) ||
+            !aspect || !MemReadable(aspect, 0xB8) ||
+            !mind || !MemReadable(mind, 0x60)) {
+            if (ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
+            continue;
+        }
+
+        int  frontJat = GoMind_GetFrontActionJat(mind);
+        bool vis      = GoAspect_GetIsVisible(aspect);
+        bool sel      = GoAspect_GetIsSelectable(aspect);
+        bool invinc   = GoAspect_GetIsInvincible(aspect);
+        int  align    = GoActor_GetAlignment(actor);
+        bool mayAtk   = GoMind_GetMayAttack(mind);
+        bool mayBeAtk = GoMind_GetMayBeAttacked(mind);
+
+        bool needsFix = (frontJat == kJatStartup) || !vis || !sel || invinc ||
+                        (align != kAlignEvil) || !mayAtk || !mayBeAtk;
+        if (needsFix) {
+            if (frontJat == kJatStartup) {
+                void* frontJob = GoMind_GetFrontJob(mind, kJobQAction);
+                if (frontJob && MemReadable(frontJob, 0x20)) {
+                    Job_MarkForDeletion(frontJob);
+                }
+                void* mcp = *(void**)0x007ACFC4;
+                if (mcp && MemReadable(mcp, 0x20)) {
+                    MCPManager_Flush(mcp, s.liveGoid);
+                }
+            }
+            if (!vis) {
+                void* nemaAsp = GoAspect_GetAspectPtr(aspect);
+                if (nemaAsp && MemReadable(nemaAsp, 0x40)) {
+                    NemaAspect_SetHideMeshFlag(nemaAsp, false);
+                }
+                GoAspect_SSetIsVisible(aspect, true);
+            }
+            if (!sel)                 GoAspect_SSetIsSelectable(aspect, true);
+            if (invinc)               GoAspect_SetIsInvincible(aspect, false);
+            if (align != kAlignEvil)  GoActor_SSetAlignment(actor, kAlignEvil);
+            if (!mayAtk)              GoMind_SetMayAttack(mind, true);
+            if (!mayBeAtk)            GoMind_SetMayBeAttacked(mind, true);
+            GoMind_SetActorAutoFidgets(mind, true);
+            GoMind_ResetSensors(mind);
+            GoMind_ReqResetSensorsSelfAndVisible(mind);
+
+            if (!s.wokeStartupReveal) {
+                g_mgr.MarkWokeStartupReveal(i);
+                Log("Respawn: woke startup-reveal monster slot=%u '%s' goid=0x%08lX (jat=%d vis=%d sel=%d inv=%d align=%d atk=%d/%d)",
+                    (unsigned)i, s.templateName.c_str(), (unsigned long)s.liveGoid,
+                    frontJat, vis ? 1 : 0, sel ? 1 : 0, invinc ? 1 : 0, align,
+                    mayAtk ? 1 : 0, mayBeAtk ? 1 : 0);
+            }
+        } else if (ageMs >= respawn::kWakeCheckMinMs) {
+            g_mgr.ClearWakeCheck(i);
+        }
+
+        if (ageMs >= respawn::kWakeCheckWindowMs) {
+            g_mgr.ClearWakeCheck(i);
+        }
+    }
+}
+
+// 1.5.58: Remove unclaimed ground Staff of Stars (auto_expiration_class = never in LoA) from the
+// Great Clock boss arena right before respawning Shadowjumper so stale copies don't pile up across
+// runs. Strictly touches ONLY unowned ground items (parent == null && !IsInsideInventory).
+void CleanupStaleShadowjumperDrops(void* godb) {
+    if (!godb || !MemReadable(godb, 0x100)) return;
+    auto readLock   = (void(__thiscall*)(void*))(*(void**)0x007AC398);
+    auto readUnlock = (void(__thiscall*)(void*))(*(void**)0x007AC394);
+    if (!readLock || !readUnlock) return;
+
+    std::vector<uint32_t> staleGoids;
+    void* rwLock = (BYTE*)godb + 0xF0;
+    readLock(rwLock);
+    BYTE* begin = *(BYTE**)((BYTE*)godb + 0xCC);
+    BYTE* end   = *(BYTE**)((BYTE*)godb + 0xD0);
+    if (begin && end > begin) {
+        size_t bytes = (size_t)(end - begin);
+        if (bytes % 0x1Cu == 0 && bytes <= 0x1Cu * 65536u && MemReadable(begin, bytes)) {
+            for (BYTE* cur = begin; cur < end; cur += 0x1Cu) {
+                if (!*(const DWORD*)(cur + 0x10)) continue;
+                void* go = *(void* const*)(cur + 0x00);
+                if (!go || !MemReadable(go, 0x9C)) continue;
+                if ((*((const BYTE*)go + 0x96) & 8) != 0) continue;  // already marked for deletion
+                if (*(void* const*)go != nullptr) continue;          // skip actors
+                if (*(void* const*)((const BYTE*)go + 0x28) == nullptr) continue;  // items have GoGui
+                if (*(void* const*)((const BYTE*)go + 0x6C) != nullptr) continue;  // must have no parent
+                if (Go_IsInsideInventory(go)) continue;                            // never touch carried items
+                uint32_t goid = *(const uint32_t*)((const BYTE*)go + 0x4C);
+                if (!goid || goid == respawn::kInvalidGoid || (goid & 0xC0000000u) != 0) continue;
+                const char* tpl = Go_TemplateName(go);
+                if (!respawn::IsStaleShadowjumperDropTemplate(tpl)) continue;
+                void* place = *(void* const*)((const BYTE*)go + 0x40);
+                if (!place || !MemReadable(place, 0x34)) continue;
+                const respawn::Pos* pos = GoPlacement_GetPosition(place);
+                if (!pos || !MemReadable(pos, sizeof(respawn::Pos))) continue;
+                if (!respawn::IsClockroomBossArenaNode(pos->node)) continue;
+                staleGoids.push_back(goid);
+            }
+        }
+    }
+    readUnlock(rwLock);
+
+    if (staleGoids.empty()) return;
+    unsigned removed = 0;
+    for (uint32_t goid : staleGoids) {
+        void* go = GoDb_FindGo(godb, goid);
+        if (!go || !MemReadable(go, 0x9C)) continue;
+        if ((*((const BYTE*)go + 0x96) & 8) != 0) continue;
+        if (*(void* const*)((const BYTE*)go + 0x6C) != nullptr || Go_IsInsideInventory(go)) continue;
+        GoDb_SMarkGoAndChildrenForDeletionGoid(godb, goid);
+        ++removed;
+    }
+    if (removed > 0) {
+        Log("Respawn: cleaned up %u stale ground Staff of Stars in Great Clock arena before respawning Shadowjumper.",
+            removed);
+    }
+}
+
 void ProcessDueRespawns(void* godb, uint64_t nowMs) {
     static std::vector<LivePlayerSnap> s_players;
+    static std::vector<uint32_t> s_alivePlayerNodes;
     DWORD realFrustumMask = 0;
     CollectRealPlayers(s_players, realFrustumMask);
+    s_alivePlayerNodes.clear();
+    for (const auto& p : s_players) {
+        for (const auto& mp : p.aliveMemberPositions) {
+            if (mp.node != 0) s_alivePlayerNodes.push_back(mp.node);
+        }
+    }
 
     uint32_t invalidGoid = *(uint32_t*)0x007ADC88;
 
     // 1. Due monster respawns
+    // Shadowjumper in a9_r3_clockroom stays queued until an alive real player enters the boss ramp
+    // (0x33BB9AD9) or lower arena floor (0xFB29A2C7 / 0x553A0FB2 / 0x66FB9782 / 0x23135DFB), mirroring
+    // Run #1 so he never blasts players walking along the upper catwalk ring (y ~= 4.51).
     auto candidates = g_mgr.CollectSpawnCandidates(
         nowMs,
         [realFrustumMask](uint32_t node) { return IsNodeLoadedForRealPlayers(node, realFrustumMask); },
-        [&](const respawn::Pos& pos) { return IsAnyRealPlayerTooClose(pos, s_players, g_minPlayerDist); },
-        kMaxSpawnsPerTick);
+        [](const respawn::Pos&) { return false; },
+        kMaxSpawnsPerTick,
+        [&](const respawn::Slot& s) {
+            if (respawn::IsShadowjumperTemplate(s.templateLower) &&
+                respawn::IsClockroomFloorNode(s.homePos.node)) {
+                if (!respawn::AnyPlayerInClockroomBossArena(s_alivePlayerNodes)) return false;
+                return !IsAnyRealPlayerTooClose(s.homePos, s_players, respawn::kShadowjumperMinDist);
+            }
+            return !IsAnyRealPlayerTooClose(s.homePos, s_players, g_minPlayerDist);
+        });
 
     for (size_t idx : candidates) {
         const respawn::Slot& s = g_mgr.Slots()[idx];
+        if (respawn::IsShadowjumperTemplate(s.templateLower) &&
+            respawn::IsClockroomFloorNode(s.homePos.node)) {
+            CleanupStaleShadowjumperDrops(godb);
+        }
         void* req = MakeCloneReq();
         if (!req) {
             g_mgr.OnSpawnFailed(idx, nowMs);
@@ -593,22 +793,23 @@ void ProcessDueRespawns(void* godb, uint64_t nowMs) {
         if (g_containerMgr.NeedsOldDeleteBeforeSpawn(idx)) {
             bool scidDeletedNow = false;
             if (s.scid != 0 && !s.staticScidDeleted) {
-                GoDb_SMarkForDeletionScid(godb, s.scid);
+                GoDb_SMarkGoAndChildrenForDeletionScid(godb, s.scid);
                 scidDeletedNow = true;
                 if (s.openedGoid != 0) {
                     void* og = GoDb_FindGo(godb, s.openedGoid);
                     if (og && MemReadable(og, 0x98) && (*((const BYTE*)og + 0x96) & 8) == 0) {
-                        GoDb_SMarkForDeletionGoid(godb, s.openedGoid);
+                        GoDb_SMarkGoAndChildrenForDeletionGoid(godb, s.openedGoid);
                     }
                 }
             } else if (s.openedGoid != 0) {
-                if (GoDb_FindGo(godb, s.openedGoid) != nullptr) {
-                    GoDb_SMarkForDeletionGoid(godb, s.openedGoid);
+                void* og = GoDb_FindGo(godb, s.openedGoid);
+                if (og && MemReadable(og, 0x98) && (*((const BYTE*)og + 0x96) & 8) == 0) {
+                    GoDb_SMarkGoAndChildrenForDeletionGoid(godb, s.openedGoid);
                 }
             }
             g_containerMgr.MarkDeletingOld(idx, nowMs, scidDeletedNow);
             if (g_diag) {
-                Log("RESPAWN-CTR-DEL: slot=%u '%s' deleted old opened chest (scid=0x%08lX, openedGoid=0x%08lX, scidDel=%d)",
+                Log("RESPAWN-CTR-DEL: slot=%u '%s' deleted old opened chest+children (scid=0x%08lX, openedGoid=0x%08lX, scidDel=%d)",
                     (unsigned)idx, s.templateName.c_str(), (unsigned long)s.scid,
                     (unsigned long)s.openedGoid, scidDeletedNow ? 1 : 0);
             }
@@ -713,7 +914,9 @@ void Respawn_Tick() {
     // 1. Check currently tracked monsters and containers for death/loot/unload.
     UpdateTrackedDeaths(godb, nowMs);
     UpdateTrackedContainers(godb, nowMs);
-    // 2. Single lock-safe snapshot of GoDb to discover new actors and containers.
+    // 2. Wake any freshly respawned startup-reveal monsters (JAT_STARTUP / job_startup_reveal.skrit).
+    WakeRespawnedMonsters(godb, nowMs);
+    // 3. Single lock-safe snapshot of GoDb to discover new actors and containers.
     static std::vector<uint32_t> s_actorGoids;
     static std::vector<uint32_t> s_containerGoids;
     SnapshotLoadedWorldGoids(godb, s_actorGoids, s_containerGoids);
@@ -721,7 +924,7 @@ void Respawn_Tick() {
     if (g_containersEnabled) {
         InspectAndTrackContainers(godb, s_containerGoids, nowMs);
     }
-    // 3. Respawn any due Ready monsters and containers whose home node is in a real player's frustum & > MinPlayerDistance.
+    // 4. Respawn any due Ready monsters and containers whose home node is in a real player's frustum & > MinPlayerDistance.
     ProcessDueRespawns(godb, nowMs);
 
     if (nowMs - g_lastSummaryMs >= 60000ULL) {
