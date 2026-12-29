@@ -11209,15 +11209,12 @@ select.wiki-select::picker-icon {
                 const portraitHtml = ch.has_portrait && ch.portrait_url
                     ? `<img src="${escapeHTML(ch.portrait_url)}" alt="${escapeHTML(ch.character_name)}" onerror="armoryPortraitError(this)">`
                     : fallbackSvg;
-                const onlineBadge = ch.is_online
-                    ? `<span class="armory-status-pill is-online"><span class="armory-status-dot"></span><span>Online${ch.online_shard ? ' \u00b7 ' + escapeHTML(ch.online_shard) : ''}</span></span>`
-                    : '';
                 const rankVal = ch.rank > 0 ? `#${ch.rank}` : '&mdash;';
                 const rankSub = ch.rank > 0 && ch.total_ladder > 0 ? `of ${ch.total_ladder}` : 'Unranked';
                 const xpText = ch.xp ? `${Number(ch.xp).toLocaleString()} XP` : '0 XP';
-                const locOrSeen = ch.is_online
-                    ? (ch.location || 'Elddim')
-                    : `Last seen ${ch.last_seen || 'Unknown'}`;
+                const metaRightHtml = ch.is_online
+                    ? `<span class="armory-status-pill is-online" style="padding: 1px 8px; font-size: 11px;"><span class="armory-status-dot"></span><span>Online${ch.online_shard ? ' \u00b7 ' + escapeHTML(ch.online_shard) : ''}</span></span>`
+                    : `<span>Last seen ${escapeHTML(ch.last_seen || 'Unknown')}</span>`;
                 const href = `/character/${encodeURIComponent(data.account_name)}/${encodeURIComponent(ch.character_name)}`;
 
                 return `
@@ -11230,12 +11227,11 @@ select.wiki-select::picker-icon {
                                 <div class="acct-armory-name-row">
                                     <span class="acct-armory-char-name">${escapeHTML(ch.character_name)}</span>
                                     <span class="class-pill">${escapeHTML(ch.class || 'Adventurer')}</span>
-                                    ${onlineBadge}
                                 </div>
                                 <div class="acct-armory-meta">
                                     <span>${escapeHTML(ch.race || 'Human')}</span>
                                     <span class="armory-sub-sep">&middot;</span>
-                                    <span>${escapeHTML(locOrSeen)}</span>
+                                    ${metaRightHtml}
                                 </div>
                             </div>
                         </div>
