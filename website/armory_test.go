@@ -461,3 +461,111 @@ func formatTestFloat(v float64) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+func TestAccountArmory(t *testing.T) {
+	tmp := resetWebTestState(t)
+	oldWebDir := webDir
+	t.Cleanup(func() {
+		webDir = oldWebDir
+	})
+	webDir = tmp
+
+	mkParty := func(name, cls, tpl string, lvl float64) []byte {
+		partyGas := "[party]\n{\n\t[members]\n\t{\n\t\t[0]\n\t\t{\n\t\t\t[member]\n\t\t\t{\n\t\t\t\tactor_class = \"" + cls + "\";\n\t\t\t\tscreen_name = \"" + name + "\";\n\t\t\t\ttemplate_name = " + tpl + ";\n\t\t\t\t[skills]\n\t\t\t\t{\n\t\t\t\t\tuber_level = " + formatTestFloat(lvl) + ";\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n"
+		infoGas := "[info]\n{\nregion = elddim;\nsave_time = 1795000000;\n}\n"
+		return buildTestDsparty(map[string][]byte{
+			"party.gas":      []byte(partyGas),
+			"info.gas":       []byte(infoGas),
+			"portrait-0.bmp": buildTest24BitBMP(32, 32),
+		})
+	}
+
+	writeTestSaveZip(t, filepath.Join(tmp, "portal-data", "saves", "guildmaster", "current.zip"), map[string][]byte{
+		"Save/Alpha.dsparty":   mkParty("Alpha", "GRAND MASTER", "halfgiant", 40.0),
+		"Save/Beta.dsparty":    mkParty("Beta", "ARCHMAGE", "dwarf", 12.0),
+		"Save/Unlisted.dsparty": mkParty("Unlisted", "CHEATER", "farmboy", 99.0),
+	})
+
+	now := time.Now().UTC()
+	accts := []*Account{
+		{
+			Name:    "GuildMaster",
+			SaveSHA: "shagm",
+			Chars: map[string]*CharRec{
+				"alpha": {Name: "Alpha", XP: 8000000, Updated: now},
+				"beta":  {Name: "Beta", XP: 50000, Updated: now.Add(-time.Hour)},
+			},
+		},
+		{
+			Name:   "BannedAcct",
+			Banned: true,
+			Chars:  map[string]*CharRec{"evil": {Name: "Evil", XP: 1000, Updated: now}},
+		},
+	}
+	ab, _ := json.Marshal(accts)
+	_ = os.WriteFile(filepath.Join(tmp, "portal-data", "accounts.json"), ab, 0o644)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"server_name": "Test", "servers": []any{}})
+	}))
+	defer ts.Close()
+	portalURL = ts.URL
+	realmCache = &cachedBuild[RealmStatus]{ttl: 3 * time.Second, build: buildRealmStatus}
+
+	// Unauthenticated -> 401
+	reqUnauth := httptest.NewRequest("GET", "/api/account/armory?account=GuildMaster", nil)
+	wUnauth := httptest.NewRecorder()
+	handleAPIAccountArmory(wUnauth, reqUnauth)
+	if wUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 unauthenticated, got %d", wUnauth.Code)
+	}
+
+	sessionsMu.Lock()
+	sessions["tok_acct"] = WebSession{Token: "tok_acct", Username: "GuildMaster", ExpiresAt: time.Now().Add(time.Hour)}
+	sessionsMu.Unlock()
+	defer func() {
+		sessionsMu.Lock()
+		delete(sessions, "tok_acct")
+		sessionsMu.Unlock()
+	}()
+
+	// Banned & unknown accounts -> 404
+	for _, acctName := range []string{"BannedAcct", "DoesNotExist"} {
+		req := httptest.NewRequest("GET", "/api/account/armory?account="+acctName, nil)
+		req.AddCookie(&http.Cookie{Name: "ds1mmo_session", Value: "tok_acct"})
+		w := httptest.NewRecorder()
+		handleAPIAccountArmory(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("account %s: got %d, want 404", acctName, w.Code)
+		}
+	}
+
+	// Valid account (case-insensitive) -> 200 with 2 verified characters sorted by level desc
+	req := httptest.NewRequest("GET", "/api/account/armory?account=guildmaster", nil)
+	req.AddCookie(&http.Cookie{Name: "ds1mmo_session", Value: "tok_acct"})
+	w := httptest.NewRecorder()
+	handleAPIAccountArmory(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d (body=%s)", w.Code, w.Body.String())
+	}
+
+	var got AccountArmoryResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if got.AccountName != "GuildMaster" {
+		t.Fatalf("expected canonical AccountName GuildMaster, got %q", got.AccountName)
+	}
+	if got.TotalCharacters != 2 || len(got.Characters) != 2 {
+		t.Fatalf("expected 2 verified characters (Unlisted excluded), got %d: %+v", got.TotalCharacters, got.Characters)
+	}
+	if got.Characters[0].CharacterName != "Alpha" || got.Characters[1].CharacterName != "Beta" {
+		t.Fatalf("unexpected character order: %+v", got.Characters)
+	}
+	if got.HighestLevel != got.Characters[0].Level || got.TotalXP <= 0 {
+		t.Fatalf("unexpected summary: highest=%d totalXP=%d", got.HighestLevel, got.TotalXP)
+	}
+	if !got.Characters[0].HasPortrait || got.Characters[0].PortraitURL == "" {
+		t.Fatalf("expected portrait url for Alpha")
+	}
+}

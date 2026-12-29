@@ -5884,6 +5884,165 @@
         .armory-sub-sep {
             color: rgba(229, 184, 92, 0.45);
         }
+        .armory-account-link {
+            color: #e5e7eb;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: color 0.15s ease;
+        }
+        .armory-account-link:hover {
+            color: var(--ds-gold);
+        }
+
+        /* Account Armory Character List */
+        .acct-armory-eyebrow {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.8px;
+            color: rgba(229, 184, 92, 0.72);
+            line-height: 1;
+        }
+        .acct-armory-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .acct-armory-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 13px 16px;
+            border-radius: 8px;
+            background: rgba(10, 13, 19, 0.78);
+            border: 1px solid rgba(229, 184, 92, 0.22);
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
+            transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+        }
+        .acct-armory-row:hover {
+            background: rgba(22, 26, 36, 0.92);
+            border-color: rgba(229, 184, 92, 0.65);
+            transform: translateY(-1px);
+        }
+        .acct-armory-row-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+            flex: 1;
+        }
+        .acct-armory-portrait {
+            width: 52px;
+            height: 52px;
+            flex-shrink: 0;
+            border-radius: 7px;
+            padding: 2px;
+            background: linear-gradient(145deg, #d8b263 0%, #6f531f 65%, #2f2411 100%);
+        }
+        .acct-armory-portrait-inner {
+            width: 100%;
+            height: 100%;
+            border-radius: 5px;
+            overflow: hidden;
+            background: #0c0f15;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .acct-armory-portrait-inner img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .acct-armory-main {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+        .acct-armory-name-row {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-wrap: wrap;
+        }
+        .acct-armory-char-name {
+            font-family: 'Cinzel', serif;
+            font-size: 16.5px;
+            font-weight: 700;
+            color: #f3d796;
+            letter-spacing: 0.4px;
+            word-break: break-word;
+        }
+        .acct-armory-row:hover .acct-armory-char-name {
+            color: #fff2cc;
+        }
+        .acct-armory-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 12.5px;
+            color: #9ba5b4;
+        }
+        .acct-armory-row-right {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-shrink: 0;
+        }
+        .acct-armory-stat {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            min-width: 74px;
+        }
+        .acct-armory-stat-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #7d8796;
+        }
+        .acct-armory-stat-val {
+            font-family: 'Cinzel', serif;
+            font-size: 16px;
+            font-weight: 700;
+            color: #f0f3f8;
+            line-height: 1.2;
+        }
+        .acct-armory-stat-sub {
+            font-size: 11px;
+            color: #8b95a5;
+        }
+        .acct-armory-chevron {
+            color: rgba(229, 184, 92, 0.55);
+            font-size: 16px;
+            transition: transform 0.14s ease, color 0.14s ease;
+        }
+        .acct-armory-row:hover .acct-armory-chevron {
+            color: var(--ds-gold);
+            transform: translateX(3px);
+        }
+        @media (max-width: 640px) {
+            .acct-armory-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+            .acct-armory-row-right {
+                justify-content: space-between;
+                padding-top: 8px;
+                border-top: 1px solid rgba(255, 255, 255, 0.06);
+            }
+            .acct-armory-stat {
+                align-items: flex-start;
+            }
+        }
         .armory-zone-pill {
             display: inline-flex;
             align-items: center;
@@ -8890,6 +9049,16 @@ select.wiki-select::picker-icon {
                 </div>
             </div>
         </div>
+
+        <!-- VIEW: ACCOUNT ARMORY (ALL CHARACTERS) -->
+        <div class="view-container" id="view-account" style="display: none;">
+            <div class="armory-wrap" id="account-armory-root">
+                <div class="armory-state-card">
+                    <div class="armory-state-title">Loading Account Armory...</div>
+                    <div class="armory-state-desc">Retrieving characters for this account.</div>
+                </div>
+            </div>
+        </div>
     </main>
 </div>
 
@@ -9777,6 +9946,10 @@ select.wiki-select::picker-icon {
     let pendingCharacterRoute = null;
     let currentArmoryTarget = null;
     let armoryReturnView = 'home';
+    let pendingAccountRoute = null;
+    let currentAccountArmoryTarget = null;
+    let accountArmoryReturnView = 'home';
+    let accountArmoryReturnChar = null;
     let currentActiveView = 'home';
 
     function canBrowseArmory() {
@@ -9981,12 +10154,16 @@ select.wiki-select::picker-icon {
             refreshArmoryClickableViews();
             if (!initialAuthPending) {
                 const charRoute = getRequestedCharacterRoute();
+                const acctRoute = getRequestedAccountRoute();
                 if (charRoute && !pendingCharacterRoute) {
                     pendingCharacterRoute = charRoute;
                 }
+                if (acctRoute && !pendingAccountRoute) {
+                    pendingAccountRoute = acctRoute;
+                }
                 const currentPath = window.location.pathname;
                 if (currentPath !== '/' && currentPath !== '/home') {
-                    switchView('home', !charRoute);
+                    switchView('home', !charRoute && !acctRoute);
                 }
             }
         }
@@ -10005,13 +10182,17 @@ select.wiki-select::picker-icon {
                     if (wasPending && requestedView !== 'home') {
                         if (requestedView === 'character') {
                             currentArmoryTarget = getRequestedCharacterRoute() || pendingCharacterRoute;
+                        } else if (requestedView === 'account') {
+                            currentAccountArmoryTarget = getRequestedAccountRoute() || pendingAccountRoute;
                         }
                         switchView(requestedView, false);
                     }
                     fetchStatus();
                 } else {
                     const charRoute = getRequestedCharacterRoute();
+                    const acctRoute = getRequestedAccountRoute();
                     if (charRoute) pendingCharacterRoute = charRoute;
+                    if (acctRoute) pendingAccountRoute = acctRoute;
                     currentAuthUser = null;
                     try { localStorage.removeItem('ds_auth_user'); } catch (_) {}
                     updateAuthUI(null);
@@ -10020,6 +10201,11 @@ select.wiki-select::picker-icon {
                             applyViewDOM('home');
                             currentActiveView = 'home';
                             showAdminToast('Please sign in with your MMO account to view this Character Armory.');
+                            openAdminModal();
+                        } else if (requestedView === 'account' && acctRoute) {
+                            applyViewDOM('home');
+                            currentActiveView = 'home';
+                            showAdminToast('Please sign in with your MMO account to view this Account Armory.');
                             openAdminModal();
                         } else {
                             switchView('home', true);
@@ -10031,7 +10217,9 @@ select.wiki-select::picker-icon {
                 const wasPending = initialAuthPending;
                 initialAuthPending = false;
                 const charRoute = getRequestedCharacterRoute();
+                const acctRoute = getRequestedAccountRoute();
                 if (charRoute) pendingCharacterRoute = charRoute;
+                if (acctRoute) pendingAccountRoute = acctRoute;
                 currentAuthUser = null;
                 try { localStorage.removeItem('ds_auth_user'); } catch (_) {}
                 updateAuthUI(null);
@@ -10040,6 +10228,11 @@ select.wiki-select::picker-icon {
                         applyViewDOM('home');
                         currentActiveView = 'home';
                         showAdminToast('Please sign in with your MMO account to view this Character Armory.');
+                        openAdminModal();
+                    } else if (requestedView === 'account' && acctRoute) {
+                        applyViewDOM('home');
+                        currentActiveView = 'home';
+                        showAdminToast('Please sign in with your MMO account to view this Account Armory.');
                         openAdminModal();
                     } else {
                         switchView('home', true);
@@ -10140,6 +10333,10 @@ select.wiki-select::picker-icon {
                     const targetRoute = pendingCharacterRoute;
                     pendingCharacterRoute = null;
                     openCharacterArmory(targetRoute.account, targetRoute.name, true);
+                } else if (pendingAccountRoute) {
+                    const targetAcct = pendingAccountRoute;
+                    pendingAccountRoute = null;
+                    openAccountArmory(targetAcct, true);
                 }
             } else {
                 if (errBox) {
@@ -10160,6 +10357,8 @@ select.wiki-select::picker-icon {
     function submitAdminLogout() {
         pendingCharacterRoute = null;
         currentArmoryTarget = null;
+        pendingAccountRoute = null;
+        currentAccountArmoryTarget = null;
         fetch('/api/auth/logout', { method: 'POST' })
             .then(() => {
                 currentAuthUser = null;
@@ -10606,8 +10805,19 @@ select.wiki-select::picker-icon {
         }
     }
 
+    function getRequestedAccountRoute() {
+        const m = (window.location.pathname || '').match(/^\/account\/([^\/]+)\/?$/i);
+        if (!m) return null;
+        try {
+            return decodeURIComponent(m[1]);
+        } catch (_) {
+            return m[1];
+        }
+    }
+
     function getRequestedView() {
         if (getRequestedCharacterRoute()) return 'character';
+        if (getRequestedAccountRoute()) return 'account';
 
         const p = (window.location.pathname || '').toLowerCase();
         if (p === '/realms' || p.includes('realm')) return 'realms';
@@ -10634,6 +10844,7 @@ select.wiki-select::picker-icon {
         const viewWiki = document.getElementById('view-wiki');
         const viewGM = document.getElementById('view-gm');
         const viewChar = document.getElementById('view-character');
+        const viewAccount = document.getElementById('view-account');
 
         const btnHome = document.getElementById('nav-btn-home');
         const btnRealms = document.getElementById('nav-btn-realms');
@@ -10650,6 +10861,7 @@ select.wiki-select::picker-icon {
         if (viewWiki) viewWiki.style.display = target === 'wiki' ? 'block' : 'none';
         if (viewGM) viewGM.style.display = target === 'gm' ? 'block' : 'none';
         if (viewChar) viewChar.style.display = target === 'character' ? 'block' : 'none';
+        if (viewAccount) viewAccount.style.display = target === 'account' ? 'block' : 'none';
 
         if (btnHome) btnHome.classList.toggle('active', target === 'home');
         if (btnRealms) btnRealms.classList.toggle('active', target === 'realms');
@@ -10668,8 +10880,9 @@ select.wiki-select::picker-icon {
         else if (viewName === 'wiki') target = 'wiki';
         else if (viewName === 'gm') target = 'gm';
         else if (viewName === 'character') target = 'character';
+        else if (viewName === 'account') target = 'account';
 
-        // Authentication guard: realms, world, ladder, wiki, gm, character are restricted unless logged in
+        // Authentication guard: realms, world, ladder, wiki, gm, character, account are restricted unless logged in
         const isAuthenticated = currentAuthUser && currentAuthUser.authenticated;
 
         if (target !== 'home') {
@@ -10677,11 +10890,15 @@ select.wiki-select::picker-icon {
                 if (target === 'character') {
                     const cr = currentArmoryTarget || getRequestedCharacterRoute();
                     if (cr) pendingCharacterRoute = cr;
+                } else if (target === 'account') {
+                    const ar = currentAccountArmoryTarget || getRequestedAccountRoute();
+                    if (ar) pendingAccountRoute = ar;
                 }
                 target = 'home';
                 const label = viewName === 'gm' ? 'GM Panel'
                     : (viewName === 'wiki' ? 'Wiki'
-                    : (viewName === 'character' ? 'this Character Armory' : viewName));
+                    : (viewName === 'character' ? 'this Character Armory'
+                    : (viewName === 'account' ? 'this Account Armory' : viewName)));
                 showAdminToast('Please sign in with your MMO account to view ' + label + '.');
                 openAdminModal();
             } else if (target === 'gm' && isAuthenticated && (!currentAuthUser.is_gm && !isGMLoggedIn)) {
@@ -10729,6 +10946,21 @@ select.wiki-select::picker-icon {
                     window.history.pushState({ view: 'character', account: route.account, name: route.name }, '', charPath);
                 }
                 loadCharacterArmory(route.account, route.name);
+            } else {
+                switchView('home', pushHistory);
+            }
+            return;
+        }
+
+        if (target === 'account') {
+            const acct = currentAccountArmoryTarget || getRequestedAccountRoute() || pendingAccountRoute;
+            if (acct) {
+                currentAccountArmoryTarget = acct;
+                const acctPath = `/account/${encodeURIComponent(acct)}`;
+                if (pushHistory && window.location.pathname !== acctPath) {
+                    window.history.pushState({ view: 'account', account: acct }, '', acctPath);
+                }
+                loadAccountArmory(acct);
             } else {
                 switchView('home', pushHistory);
             }
@@ -10791,8 +11023,255 @@ select.wiki-select::picker-icon {
     }
 
     function armoryGoBack() {
+        if (canBrowseArmory() && armoryReturnView === 'account' && currentAccountArmoryTarget) {
+            switchView('account', true);
+            return;
+        }
         const dest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
         switchView(dest, true);
+    }
+
+    let accountArmoryFetchSeq = 0;
+    let accountArmoryCurrentData = null;
+
+    function openAccountArmory(account, pushHistory = true) {
+        if (!account) return;
+        if (canBrowseArmory() && currentActiveView && currentActiveView !== 'account') {
+            accountArmoryReturnView = currentActiveView;
+            accountArmoryReturnChar = (currentActiveView === 'character' && currentArmoryTarget)
+                ? { account: currentArmoryTarget.account, name: currentArmoryTarget.name }
+                : null;
+        } else if (!canBrowseArmory()) {
+            accountArmoryReturnView = 'home';
+            accountArmoryReturnChar = null;
+        }
+        currentAccountArmoryTarget = account;
+        switchView('account', pushHistory);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function accountArmoryGoBack() {
+        if (canBrowseArmory() && accountArmoryReturnView === 'character' && accountArmoryReturnChar) {
+            currentArmoryTarget = { account: accountArmoryReturnChar.account, name: accountArmoryReturnChar.name };
+            switchView('character', true);
+            return;
+        }
+        const dest = (canBrowseArmory() && accountArmoryReturnView && accountArmoryReturnView !== 'account' && accountArmoryReturnView !== 'character')
+            ? accountArmoryReturnView
+            : 'home';
+        switchView(dest, true);
+    }
+
+    function copyAccountArmoryShareLink() {
+        if (!accountArmoryCurrentData) return;
+        const url = `${window.location.origin}/account/${encodeURIComponent(accountArmoryCurrentData.account_name)}`;
+        const btn = document.getElementById('acct-armory-copy-link-btn');
+        const done = () => {
+            showAdminToast('Account Armory link copied to clipboard!');
+            if (btn) {
+                btn.classList.add('copied');
+                const span = btn.querySelector('span');
+                if (span) span.innerText = 'Link Copied!';
+                setTimeout(() => {
+                    btn.classList.remove('copied');
+                    if (span) span.innerText = 'Copy Link';
+                }, 2200);
+            }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done).catch(() => {
+                showAdminToast(url);
+            });
+        } else {
+            showAdminToast(url);
+        }
+    }
+
+    function getAccountArmoryBackLabel() {
+        const map = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
+        if (!canBrowseArmory()) return 'Home';
+        if (accountArmoryReturnView === 'character' && accountArmoryReturnChar && accountArmoryReturnChar.name) {
+            return accountArmoryReturnChar.name;
+        }
+        return map[accountArmoryReturnView] || 'Home';
+    }
+
+    async function loadAccountArmory(account) {
+        const root = document.getElementById('account-armory-root');
+        if (!root) return;
+        const seq = ++accountArmoryFetchSeq;
+        accountArmoryCurrentData = null;
+
+        root.innerHTML = `
+            <div class="armory-state-card">
+                <div class="armory-state-title">Loading ${escapeHTML(account)}...</div>
+                <div class="armory-state-desc">Retrieving all characters for this account.</div>
+            </div>
+        `;
+
+        try {
+            const url = `/api/account/armory?account=${encodeURIComponent(account)}`;
+            const res = await fetch(url, { cache: 'no-store' });
+            if (seq !== accountArmoryFetchSeq) return;
+
+            if (res.status === 401) {
+                pendingAccountRoute = account;
+                switchView('home', false);
+                showAdminToast('Please sign in with your MMO account to view this Account Armory.');
+                openAdminModal();
+                return;
+            }
+
+            const errBackBtn = `<div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="accountArmoryGoBack()">&larr; Back to ${escapeHTML(getAccountArmoryBackLabel())}</button></div>`;
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                root.innerHTML = `
+                    ${errBackBtn}
+                    <div class="armory-state-card">
+                        <div class="armory-state-title">Account Not Found</div>
+                        <div class="armory-state-desc">${escapeHTML(errData.message || 'No active MMO account matched that name.')}</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const data = await res.json();
+            if (seq !== accountArmoryFetchSeq) return;
+            accountArmoryCurrentData = data;
+            renderAccountArmory(data);
+        } catch (err) {
+            if (seq !== accountArmoryFetchSeq) return;
+            root.innerHTML = `
+                <div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="accountArmoryGoBack()">&larr; Back to ${escapeHTML(getAccountArmoryBackLabel())}</button></div>
+                <div class="armory-state-card">
+                    <div class="armory-state-title">Unable to Load Account Armory</div>
+                    <div class="armory-state-desc">A network error occurred while retrieving this account. Please try again.</div>
+                </div>
+            `;
+        }
+    }
+
+    function renderAccountArmory(data) {
+        const root = document.getElementById('account-armory-root');
+        if (!root || !data) return;
+
+        const chars = Array.isArray(data.characters) ? data.characters : [];
+        const topBarHtml = `
+            <div class="armory-topbar">
+                <button type="button" class="armory-topbar-btn" onclick="accountArmoryGoBack()">&larr; Back to ${escapeHTML(getAccountArmoryBackLabel())}</button>
+                <button type="button" class="armory-topbar-btn" id="acct-armory-copy-link-btn" onclick="copyAccountArmoryShareLink()">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                    <span>Copy Link</span>
+                </button>
+            </div>
+        `;
+
+        const statusText = data.is_online
+            ? `Online${data.online_shard ? ' \u00b7 ' + data.online_shard : ''}`
+            : `Last seen ${data.last_seen || 'Unknown'}`;
+
+        const heroHtml = `
+            <section class="armory-hero-card">
+                <div class="armory-hero-left">
+                    <div class="armory-hero-meta" style="gap: 6px;">
+                        <div class="acct-armory-eyebrow">Account Armory</div>
+                        <div class="armory-char-title-row">
+                            <h1 class="armory-char-name">${escapeHTML(data.account_name)}</h1>
+                            <span class="armory-status-pill ${data.is_online ? 'is-online' : ''}">
+                                <span class="armory-status-dot"></span>
+                                <span>${escapeHTML(statusText)}</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="armory-hero-right">
+                    <div class="armory-badge-box">
+                        <div class="armory-badge-label">Characters</div>
+                        <div class="armory-badge-val">${chars.length}</div>
+                        <div class="armory-badge-sub">Verified</div>
+                    </div>
+                    <div class="armory-badge-box">
+                        <div class="armory-badge-label">Highest Lvl</div>
+                        <div class="armory-badge-val">${Number(data.highest_level || 0)}</div>
+                        <div class="armory-badge-sub">${data.total_xp ? Number(data.total_xp).toLocaleString() + ' XP' : '0 XP'}</div>
+                    </div>
+                </div>
+            </section>
+        `;
+
+        const fallbackSvg = '<svg viewBox="0 0 64 64" width="28" height="28" fill="none"><circle cx="32" cy="23" r="11" stroke="#b8944c" stroke-width="2.4"/><path d="M14 54c2-11 10-17 18-17s16 6 18 17" stroke="#b8944c" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+        let listBodyHtml = '';
+        if (chars.length === 0) {
+            listBodyHtml = `<div class="armory-state-desc" style="padding: 18px 6px; text-align: center;">No characters found on this account yet.</div>`;
+        } else {
+            listBodyHtml = `<div class="acct-armory-list">` + chars.map(ch => {
+                const portraitHtml = ch.has_portrait && ch.portrait_url
+                    ? `<img src="${escapeHTML(ch.portrait_url)}" alt="${escapeHTML(ch.character_name)}" onerror="armoryPortraitError(this)">`
+                    : fallbackSvg;
+                const onlineBadge = ch.is_online
+                    ? `<span class="armory-status-pill is-online"><span class="armory-status-dot"></span><span>Online${ch.online_shard ? ' \u00b7 ' + escapeHTML(ch.online_shard) : ''}</span></span>`
+                    : '';
+                const rankVal = ch.rank > 0 ? `#${ch.rank}` : '&mdash;';
+                const rankSub = ch.rank > 0 && ch.total_ladder > 0 ? `of ${ch.total_ladder}` : 'Unranked';
+                const xpText = ch.xp ? `${Number(ch.xp).toLocaleString()} XP` : '0 XP';
+                const locOrSeen = ch.is_online
+                    ? (ch.location || 'Elddim')
+                    : `Last seen ${ch.last_seen || 'Unknown'}`;
+                const href = `/character/${encodeURIComponent(data.account_name)}/${encodeURIComponent(ch.character_name)}`;
+
+                return `
+                    <a href="${href}" class="acct-armory-row" data-armory-account="${escapeHTML(data.account_name)}" data-armory-char="${escapeHTML(ch.character_name)}">
+                        <div class="acct-armory-row-left">
+                            <div class="acct-armory-portrait">
+                                <div class="acct-armory-portrait-inner">${portraitHtml}</div>
+                            </div>
+                            <div class="acct-armory-main">
+                                <div class="acct-armory-name-row">
+                                    <span class="acct-armory-char-name">${escapeHTML(ch.character_name)}</span>
+                                    <span class="class-pill">${escapeHTML(ch.class || 'Adventurer')}</span>
+                                    ${onlineBadge}
+                                </div>
+                                <div class="acct-armory-meta">
+                                    <span>${escapeHTML(ch.race || 'Human')}</span>
+                                    <span class="armory-sub-sep">&middot;</span>
+                                    <span>${escapeHTML(locOrSeen)}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="acct-armory-row-right">
+                            <div class="acct-armory-stat">
+                                <span class="acct-armory-stat-label">Level</span>
+                                <span class="acct-armory-stat-val">${Number(ch.level || 0)}</span>
+                                <span class="acct-armory-stat-sub">${escapeHTML(xpText)}</span>
+                            </div>
+                            <div class="acct-armory-stat">
+                                <span class="acct-armory-stat-label">Rank</span>
+                                <span class="acct-armory-stat-val">${rankVal}</span>
+                                <span class="acct-armory-stat-sub">${escapeHTML(rankSub)}</span>
+                            </div>
+                            <span class="acct-armory-chevron">&rarr;</span>
+                        </div>
+                    </a>
+                `;
+            }).join('') + `</div>`;
+        }
+
+        const listCardHtml = `
+            <section class="armory-card">
+                <div class="armory-card-head">
+                    <div class="armory-card-title">Characters</div>
+                    <div class="armory-card-meta">${chars.length} Total</div>
+                </div>
+                ${listBodyHtml}
+            </section>
+        `;
+
+        root.innerHTML = `
+            ${topBarHtml}
+            ${heroHtml}
+            ${listCardHtml}
+        `;
     }
 
     function armoryRarityLabel(r) {
@@ -11176,7 +11655,7 @@ select.wiki-select::picker-icon {
                 openAdminModal();
                 return;
             }
-            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
+            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel', account: currentAccountArmoryTarget || 'Account' };
             const errBackDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
             const errBackBtn = `<div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[errBackDest] || 'Home')}</button></div>`;
             if (!res.ok) {
@@ -11197,7 +11676,7 @@ select.wiki-select::picker-icon {
             renderArmoryProfile(prof);
         } catch (err) {
             if (seq !== armoryFetchSeq) return;
-            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
+            const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel', account: currentAccountArmoryTarget || 'Account' };
             const errBackDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
             root.innerHTML = `
                 <div class="armory-topbar"><button type="button" class="armory-topbar-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[errBackDest] || 'Home')}</button></div>
@@ -11225,7 +11704,7 @@ select.wiki-select::picker-icon {
         const cs = prof.combat_stats || {};
 
         // 1. Top Action Bar (direct links return to Home; in-app navigation returns to originating view)
-        const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel' };
+        const backLabelMap = { ladder: 'Ladder', realms: 'Realms', world: 'World Map', home: 'Home', wiki: 'Wiki', gm: 'GM Panel', account: currentAccountArmoryTarget || 'Account' };
         const backDest = (canBrowseArmory() && armoryReturnView && armoryReturnView !== 'character') ? armoryReturnView : 'home';
         const backBtnHtml = `<button type="button" class="armory-topbar-btn" id="armory-back-btn" onclick="armoryGoBack()">&larr; Back to ${escapeHTML(backLabelMap[backDest] || 'Home')}</button>`;
 
@@ -11280,7 +11759,7 @@ select.wiki-select::picker-icon {
                             </span>
                         </div>
                         <div class="armory-sub-pills">
-                            <span>Account: <strong style="color:#e5e7eb;">${escapeHTML(prof.account_name)}</strong></span>
+                            <span>Account: <a href="/account/${encodeURIComponent(prof.account_name)}" class="armory-account-link" data-account-armory="${escapeHTML(prof.account_name)}" title="View all characters on ${escapeHTML(prof.account_name)}">${escapeHTML(prof.account_name)}</a></span>
                             <span class="class-pill">${escapeHTML(prof.class || 'Adventurer')}</span>
                         </div>
                     </div>
@@ -11663,7 +12142,16 @@ select.wiki-select::picker-icon {
             return;
         }
 
-        // Click-through from Realms / World Map / Ladder (available to all authenticated MMO accounts)
+        // Account Armory click-through (e.g. clicking account name on Character Armory)
+        const acctLink = e.target.closest('[data-account-armory]');
+        if (acctLink && canBrowseArmory()) {
+            e.preventDefault();
+            const acct = acctLink.getAttribute('data-account-armory');
+            if (acct) openAccountArmory(acct, true);
+            return;
+        }
+
+        // Click-through from Realms / World Map / Ladder / Account Armory (available to all authenticated MMO accounts)
         const armoryLink = e.target.closest('[data-armory-account][data-armory-char]');
         if (armoryLink && canBrowseArmory()) {
             e.preventDefault();
@@ -11678,6 +12166,8 @@ select.wiki-select::picker-icon {
         const v = getRequestedView();
         if (v === 'character') {
             currentArmoryTarget = getRequestedCharacterRoute();
+        } else if (v === 'account') {
+            currentAccountArmoryTarget = getRequestedAccountRoute();
         }
         switchView(v, false);
     });
@@ -11716,11 +12206,18 @@ select.wiki-select::picker-icon {
             currentArmoryTarget = initialCharRoute;
             pendingCharacterRoute = initialCharRoute;
         }
+    } else if (requestedView === 'account') {
+        const initialAcctRoute = getRequestedAccountRoute();
+        if (initialAcctRoute) {
+            currentAccountArmoryTarget = initialAcctRoute;
+            pendingAccountRoute = initialAcctRoute;
+        }
     }
     initialAuthPending = !currentAuthUser;
 
     if (currentAuthUser && currentAuthUser.authenticated) {
         pendingCharacterRoute = null;
+        pendingAccountRoute = null;
         switchView(requestedView, false);
     } else if (requestedView === 'home') {
         switchView('home', false);

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ---------- Catalog Data (wiki_items.json + wardrobe_catalog.json) ----------
@@ -1836,4 +1837,355 @@ func handleAPICharacterPortrait(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(pngBytes)
+}
+
+// ---------- Account Armory ----------
+
+type AccountArmoryChar struct {
+	CharacterName string `json:"character_name"`
+	Level         int    `json:"level"`
+	XP            int64  `json:"xp"`
+	Race          string `json:"race"`
+	Class         string `json:"class"`
+	Rank          int    `json:"rank"`
+	TotalLadder   int    `json:"total_ladder"`
+	IsOnline      bool   `json:"is_online"`
+	OnlineShard   string `json:"online_shard,omitempty"`
+	LastSeen      string `json:"last_seen"`
+	LastSeenTime  int64  `json:"last_seen_time,omitempty"`
+	Location      string `json:"location,omitempty"`
+	HasPortrait   bool   `json:"has_portrait"`
+	PortraitURL   string `json:"portrait_url,omitempty"`
+}
+
+type AccountArmoryResponse struct {
+	AccountName     string              `json:"account_name"`
+	IsOnline        bool                `json:"is_online"`
+	OnlineShard     string              `json:"online_shard,omitempty"`
+	LastSeen        string              `json:"last_seen"`
+	LastSeenTime    int64               `json:"last_seen_time,omitempty"`
+	TotalCharacters int                 `json:"total_characters"`
+	HighestLevel    int                 `json:"highest_level"`
+	TotalXP         int64               `json:"total_xp"`
+	TotalLadder     int                 `json:"total_ladder"`
+	Characters      []AccountArmoryChar `json:"characters"`
+}
+
+func buildAccountArmory(account string) (*AccountArmoryResponse, error) {
+	acctLower := strings.ToLower(strings.TrimSpace(account))
+	if acctLower == "" {
+		return nil, os.ErrNotExist
+	}
+
+	accounts := loadAccounts()
+	acct := accounts[acctLower]
+	if acct == nil || acct.Banned {
+		return nil, os.ErrNotExist
+	}
+
+	canonicalAcct := strings.TrimSpace(acct.Name)
+	if canonicalAcct == "" {
+		canonicalAcct = strings.TrimSpace(account)
+	}
+
+	status := getRealmStatus()
+	totalLadder := len(status.Ladder)
+
+	type ladderMatch struct {
+		rank int
+		lc   LadderCharacter
+	}
+	ladderByNorm := make(map[string]ladderMatch)
+	var acctLadder []ladderMatch
+	for idx, lc := range status.Ladder {
+		if !strings.EqualFold(lc.AccountName, canonicalAcct) {
+			continue
+		}
+		lm := ladderMatch{rank: idx + 1, lc: lc}
+		acctLadder = append(acctLadder, lm)
+		if norm := normalizeCharName(lc.CharacterName); norm != "" {
+			if _, exists := ladderByNorm[norm]; !exists {
+				ladderByNorm[norm] = lm
+			}
+		}
+	}
+
+	onlineLocByNorm := make(map[string]string)
+	for _, srv := range []ServerStatus{status.NA, status.EU} {
+		for _, p := range srv.Players {
+			if !strings.EqualFold(p.AccountName, canonicalAcct) {
+				continue
+			}
+			if norm := normalizeCharName(p.CharacterName); norm != "" && strings.TrimSpace(p.Location) != "" {
+				onlineLocByNorm[norm] = p.Location
+			}
+		}
+	}
+
+	var chars []AccountArmoryChar
+	seenNorm := make(map[string]bool)
+
+	az, hasZip := loadAccountZip(canonicalAcct, acct.SaveSHA)
+	if hasZip {
+		for _, e := range az.Entries {
+			var charRec *CharRec
+			if acct.Chars != nil {
+				charRec = matchCharRec(acct.Chars, e.CleanName)
+				if charRec == nil && e.Raw.Name != "" {
+					charRec = matchCharRec(acct.Chars, e.Raw.Name)
+				}
+			}
+
+			rawName := strings.TrimSpace(e.Raw.Name)
+			if rawName == "" {
+				rawName = e.CleanName
+			}
+			normRaw := normalizeCharName(rawName)
+			normClean := normalizeCharName(e.CleanName)
+
+			lm, hasLadder := ladderByNorm[normRaw]
+			if !hasLadder && normClean != "" {
+				lm, hasLadder = ladderByNorm[normClean]
+			}
+
+			if acct.Chars != nil && len(acct.Chars) > 0 && charRec == nil && !hasLadder {
+				continue
+			}
+
+			var ladderXP int64
+			if hasLadder {
+				ladderXP = lm.lc.XP
+			}
+			effXP := effectiveXPForChar(charRec, ladderXP)
+			if isTamperedCharacterSave(e.Raw.RawLevel, e.Raw.SaveTotalXP, e.Raw.HasPartyGas, effXP) {
+				continue
+			}
+
+			details := finalizeCharacterDetails(e.Raw, charRec, ladderXP)
+			displayName := strings.TrimSpace(details.Name)
+			if displayName == "" {
+				displayName = rawName
+			}
+			keyNorm := normalizeCharName(displayName)
+			if keyNorm == "" {
+				keyNorm = normClean
+			}
+			if keyNorm != "" && seenNorm[keyNorm] {
+				continue
+			}
+			if keyNorm != "" {
+				seenNorm[keyNorm] = true
+			}
+
+			lvl := details.Level
+			if lvl < 0 {
+				lvl = 0
+			}
+			if hasLadder && lm.lc.Level > lvl {
+				lvl = lm.lc.Level
+			}
+			xpVal := displayXPForChar(e.Raw, effXP)
+			if hasLadder && lm.lc.XP > xpVal {
+				xpVal = lm.lc.XP
+			}
+			race := details.Race
+			if race == "" {
+				race = "Human"
+			}
+			cls := details.Class
+			if cls == "" {
+				cls = "Adventurer"
+			}
+
+			rank := 0
+			isOnline := false
+			onlineShard := ""
+			lastSeen := "Unknown"
+			var lastSeenTime int64
+
+			if hasLadder {
+				rank = lm.rank
+				isOnline = lm.lc.IsOnline
+				onlineShard = lm.lc.OnlineShard
+				if lm.lc.LastSeen != "" {
+					lastSeen = lm.lc.LastSeen
+				}
+				lastSeenTime = lm.lc.LastSeenTime
+			}
+			if lastSeenTime == 0 {
+				if e.Raw.SaveTime > 0 {
+					lastSeenTime = e.Raw.SaveTime
+					lastSeen = formatRelativeTime(time.Unix(e.Raw.SaveTime, 0))
+				} else if charRec != nil && !charRec.Updated.IsZero() {
+					lastSeenTime = charRec.Updated.Unix()
+					lastSeen = formatRelativeTime(charRec.Updated)
+				}
+			}
+
+			location := strings.TrimSpace(e.Raw.StartLoc)
+			if isOnline {
+				if liveLoc, ok := onlineLocByNorm[keyNorm]; ok && liveLoc != "" {
+					location = liveLoc
+				}
+			}
+			if location == "" {
+				location = "Elddim"
+			}
+
+			portraitURL := fmt.Sprintf("/api/character/portrait?account=%s&name=%s&v=%s",
+				awsEscape(canonicalAcct), awsEscape(displayName), awsEscape(e.Raw.EntrySig))
+
+			chars = append(chars, AccountArmoryChar{
+				CharacterName: displayName,
+				Level:         lvl,
+				XP:            xpVal,
+				Race:          race,
+				Class:         cls,
+				Rank:          rank,
+				TotalLadder:   totalLadder,
+				IsOnline:      isOnline,
+				OnlineShard:   onlineShard,
+				LastSeen:      lastSeen,
+				LastSeenTime:  lastSeenTime,
+				Location:      location,
+				HasPortrait:   true,
+				PortraitURL:   portraitURL,
+			})
+		}
+	}
+
+	// Include any verified ladder characters not present in the zip snapshot yet
+	for _, lm := range acctLadder {
+		norm := normalizeCharName(lm.lc.CharacterName)
+		if norm != "" && seenNorm[norm] {
+			continue
+		}
+		if norm != "" {
+			seenNorm[norm] = true
+		}
+		race := lm.lc.Race
+		if race == "" {
+			race = "Human"
+		}
+		cls := lm.lc.Class
+		if cls == "" {
+			cls = "Adventurer"
+		}
+		lastSeen := lm.lc.LastSeen
+		if lastSeen == "" {
+			lastSeen = "Unknown"
+		}
+		loc := onlineLocByNorm[norm]
+		if loc == "" {
+			loc = "Elddim"
+		}
+		chars = append(chars, AccountArmoryChar{
+			CharacterName: lm.lc.CharacterName,
+			Level:         lm.lc.Level,
+			XP:            lm.lc.XP,
+			Race:          race,
+			Class:         cls,
+			Rank:          lm.rank,
+			TotalLadder:   totalLadder,
+			IsOnline:      lm.lc.IsOnline,
+			OnlineShard:   lm.lc.OnlineShard,
+			LastSeen:      lastSeen,
+			LastSeenTime:  lm.lc.LastSeenTime,
+			Location:      loc,
+			HasPortrait:   false,
+		})
+	}
+
+	sort.Slice(chars, func(i, j int) bool {
+		if chars[i].IsOnline != chars[j].IsOnline {
+			return chars[i].IsOnline
+		}
+		if chars[i].Level != chars[j].Level {
+			return chars[i].Level > chars[j].Level
+		}
+		if chars[i].XP != chars[j].XP {
+			return chars[i].XP > chars[j].XP
+		}
+		return strings.ToLower(chars[i].CharacterName) < strings.ToLower(chars[j].CharacterName)
+	})
+
+	if chars == nil {
+		chars = []AccountArmoryChar{}
+	}
+
+	resp := &AccountArmoryResponse{
+		AccountName:     canonicalAcct,
+		LastSeen:        "Unknown",
+		TotalCharacters: len(chars),
+		TotalLadder:     totalLadder,
+		Characters:      chars,
+	}
+	for _, ch := range chars {
+		if ch.IsOnline {
+			resp.IsOnline = true
+			if resp.OnlineShard == "" && ch.OnlineShard != "" {
+				resp.OnlineShard = ch.OnlineShard
+			}
+		}
+		if ch.Level > resp.HighestLevel {
+			resp.HighestLevel = ch.Level
+		}
+		if ch.XP > 0 {
+			resp.TotalXP += ch.XP
+		}
+		if ch.LastSeenTime > resp.LastSeenTime {
+			resp.LastSeenTime = ch.LastSeenTime
+			if ch.LastSeen != "" {
+				resp.LastSeen = ch.LastSeen
+			}
+		}
+	}
+
+	return resp, nil
+}
+
+func handleAPIAccountArmory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	_, authed := getSession(r)
+	if !authed {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "error",
+			"message": "Sign in with your MMO account to view account armory",
+		})
+		return
+	}
+
+	account := strings.TrimSpace(r.URL.Query().Get("account"))
+	if account == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "error",
+			"message": "Missing account name",
+		})
+		return
+	}
+
+	data, err := buildAccountArmory(account)
+	if err != nil {
+		if os.IsNotExist(err) {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":  "error",
+				"message": "Account not found",
+			})
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "error",
+			"message": "Unable to load account armory",
+		})
+		return
+	}
+
+	_ = json.NewEncoder(w).Encode(data)
 }
