@@ -11,6 +11,7 @@
 //     - `\` / `"` Multiplayer Scoreboard (multiplayer_ranks): row count 0x00515785 (shrinks box
 //       cleanly and clamps 1..8), ranking loop 0x0051594A.
 //     - Overhead MP nameplate & team crest (L / always-on labels): 0x004EDC70.
+//     - Overhead MP health & mana status bars (X key, UIPartyManager::UpdateMpStatusBars): 0x0049F11E.
 //     - Loading screen progress bars: 0x004E5A46, 0x004E5AD6, 0x0049063F.
 //     - In-game Players panel (0x00490D53), chat recipient dropdown (0x004EEDFB),
 //       kick listbox (0x004EE3BF), end-game summary (0x0049138C, 0x0049181F).
@@ -83,6 +84,7 @@ constexpr CallSite kClientUiValidSites[] = {
     { 0x0048EEFD, "staging_startloc"     },  // FUN_0048ee7d: staging start-location row count
     { 0x0051594A, "scoreboard_ranks"     },  // FUN_00515770: `\` / `"` multiplayer_ranks rows
     { 0x004EDC70, "overhead_labels"      },  // FUN_004edc07: MP overhead nameplate & team crest
+    { 0x0049F11E, "mp_status_bars"       },  // FUN_0049f06f: `X` key MP overhead health & mana status bars
     { 0x004E5A46, "loadbar_max"          },  // FUN_004e5889: loading bar leader check
     { 0x004E5AD6, "loadbar_rows"         },  // FUN_004e5889: loading bar player names
     { 0x0049063F, "loading_progress"     },  // FUN_0049060f: MP loading progress list
@@ -346,6 +348,8 @@ static void HostHideLabDiagTick() {
     static DWORD inGameAt = 0;
     static bool openedRanks = false;
     static bool loggedRanks = false;
+    static bool toggledStatusBars = false;
+    static bool loggedStatusBars = false;
 
     if (!loggedStaging && eng::InterfaceVisible("staging_area_players")) {
         if (void* w1 = eng::FindWindow("player1_text", "staging_area_players")) {
@@ -395,6 +399,35 @@ static void HostHideLabDiagTick() {
                 }
             }
             if (ranks) ShowRanks(ranks, false);
+        }
+    }
+
+    if (IsWorldInGame() && loggedRanks && !loggedStatusBars) {
+        const auto UIPartyManager_Singleton = (void* (__cdecl*)())0x004F2DDB;
+        void* pm = UIPartyManager_Singleton();
+        if (pm && ReadablePtr(pm, 0x180)) {
+            BYTE* showBarsFlag = (BYTE*)pm + 0x178;
+            if (!toggledStatusBars) {
+                toggledStatusBars = true;
+                *showBarsFlag = 1;  // exact same flag toggled by pressing `X` (0x004A5057)
+                Log("HOSTHIDE_DIAG[status_bars] enabled UIPartyManager+0x178 (X key health/mana bars)");
+                return;  // let next frame run 0x0049F06F
+            }
+            loggedStatusBars = true;
+            int visCount = 0;
+            for (int i = 2; i <= 8; ++i) {
+                char hn[32], mn[32];
+                sprintf(hn, "health_bar_%d", i);
+                sprintf(mn, "mana_bar_%d", i);
+                bool hvis = eng::WindowVisible(hn, "status_bars");
+                bool mvis = eng::WindowVisible(mn, "status_bars");
+                if (hvis || mvis) {
+                    ++visCount;
+                    Log("HOSTHIDE_DIAG[status_bars] LEAK slot=%d health_vis=%d mana_vis=%d", i, hvis ? 1 : 0, mvis ? 1 : 0);
+                }
+            }
+            Log("HOSTHIDE_DIAG[status_bars] visible_other_player_bar_slots=%d (expected 0 when only ServerHost is other player)", visCount);
+            *showBarsFlag = 0;
         }
     }
 }
