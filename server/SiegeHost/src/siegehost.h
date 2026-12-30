@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.60"
+#define SIEGEHOST_VERSION "1.5.61"
 
 enum class Role { None, Server, Client };
 
@@ -21,9 +21,12 @@ struct Config {
     int hostPort = 6073;
     int gamePort = 0;          // server: fixed DirectPlay host port (0 = dynamic 2302-2400)
     int joinPort = 0;          // client: send the game search straight to this host port instead of 6073/dpnsvr
-    // [Net] (0.7.0)
+    // [Net] (0.7.0 / 1.5.61)
     int sendFrequency = 0;     // engine multiplayer send rate in Hz (0 = leave the engine default, which is 5)
     int mpSleep = -1;          // main-loop Sleep() in ms (-1 = leave the engine default; lower = more fps and more CPU)
+    int sendQueuePace = 1;     // 1.5.61 server-only: per-player DP8 GetSendQueueInfo backpressure in NetFuBiSend
+    int maxSendQueueMsgs = 2;  // 1.5.61 server-only: max DP8 queued/in-flight msgs per peer for normal gameplay
+    int bulkSendQueueMsgs = 4; // 1.5.61 server-only: max DP8 queued/in-flight msgs per peer for bulk/JIP (>=4 KB)
     // [AutoHost] (Role=server)
     std::string gameName = "Dungeon Siege MMO";
     std::string hostCharacter = "ServerHost";
@@ -135,6 +138,7 @@ std::string QuestModeHeartbeatLines();
 void ShopStockClientTick();
 void ShopStockClientInstall();                   // every frame, main thread, server only
 std::string ShopStockHeartbeatLines();
+void NR_Install();
 void NR_PumpTick();
 void NR_Tick();
 std::string NR_HeartbeatLines();

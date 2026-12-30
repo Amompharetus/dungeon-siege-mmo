@@ -125,6 +125,9 @@ static void LoadConfig() {
     g_cfg.gamePort = GetPrivateProfileIntA(s, "GamePort", 0, ini.c_str());
     g_cfg.joinPort = GetPrivateProfileIntA("AutoJoin", "Port", 0, ini.c_str());
     g_cfg.sendFrequency = GetPrivateProfileIntA("Net", "SendFrequency", 0, ini.c_str());
+    g_cfg.sendQueuePace = GetPrivateProfileIntA("Net", "SendQueuePace", 1, ini.c_str());
+    g_cfg.maxSendQueueMsgs = GetPrivateProfileIntA("Net", "MaxSendQueueMsgs", 2, ini.c_str());
+    g_cfg.bulkSendQueueMsgs = GetPrivateProfileIntA("Net", "BulkSendQueueMsgs", 4, ini.c_str());
     g_cfg.chatLineSeconds = GetPrivateProfileIntA("Chat", "LineSeconds", 10, ini.c_str());
     g_cfg.showOtherPlayers = GetPrivateProfileIntA("UI", "ShowOtherPlayers", 1, ini.c_str());
     g_cfg.showServerHost = GetPrivateProfileIntA("UI", "ShowServerHost", 0, ini.c_str());
@@ -1505,7 +1508,7 @@ static void Startup() {
     if (g_cfg.role != Role::Server) { Gamepad_Init(); HostHide_ClientInstall(); EndGameSummaryFix_Install(); }
     StagingImportDisableInstall();
     if (g_cfg.role == Role::Client) ClientHostDisableInstall();
-    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); Respawn_Init(); Headless_Init(); }
+    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); NR_Install(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); Respawn_Init(); Headless_Init(); }
     else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
     if (g_cfg.role == Role::Client) { ChatFixInstall(); PartyPanelInstall(); PortraitFixInstall(); if (g_cfg.showOtherPlayers) PanelHostFilterInstall(); PortraitDiagInstall(); ChatDiagInstall(); AreaScaleClientDiagInstall(); }
     else if (g_cfg.role == Role::None) { ChatFixGameMsgCooldownInstall(); }
