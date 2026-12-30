@@ -206,6 +206,11 @@ static void LoadConfig() {
     }
     g_cfg.respawnBossTemplates    = IniString(rs, "BossTemplates", "chicken_white_super,chicken_red_super,colonel_norick", ini);
     g_cfg.respawnExcludeTemplates = IniString(rs, "ExcludeTemplates", "", ini);
+    const char* hl = "Headless";
+    g_cfg.headlessEnabled          = GetPrivateProfileIntA(hl, "Enabled", 1, ini.c_str());
+    g_cfg.headlessRenderSkip       = GetPrivateProfileIntA(hl, "RenderSkip", 1, ini.c_str());
+    g_cfg.headlessRenderIntervalMs = GetPrivateProfileIntA(hl, "RenderIntervalMs", 5000, ini.c_str());
+    g_cfg.headlessTargetFps        = GetPrivateProfileIntA(hl, "TargetFps", 60, ini.c_str());
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -1147,6 +1152,10 @@ static BOOL WINAPI HookPeekMessageA(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, U
         else if (g_cfg.role == Role::Client) { AutoJoinTick(); InvFixTick(); QuestModeTick(); ShopStockClientTick(); ChatFixTick(); ChatHistoryTick(); PartyPanelTick(); PanelFilterTick(); ChatDiagTick(); PartyPanelDiagTick(); PvpZoneTick(); DoorFixTick(); }
     }
     BOOL res = g_origPeek(msg, wnd, fmin, fmax, remove);
+    if (g_cfg.role == Role::Server && GetCurrentThreadId() == g_mainThread &&
+        !res && fmin == 0 && fmax == 0 && (remove & PM_REMOVE)) {
+        Headless_OnFrameBoundary();
+    }
     if (GetCurrentThreadId() == g_mainThread && g_gameHwnd) {
         HKL curHkl = g_origGetKeyboardLayout ? g_origGetKeyboardLayout(g_mainThread) : GetKeyboardLayout(g_mainThread);
         if (g_pendingCjkHkl || IsCjkOrImeLayout(curHkl)) {
@@ -1496,7 +1505,7 @@ static void Startup() {
     if (g_cfg.role != Role::Server) { Gamepad_Init(); HostHide_ClientInstall(); EndGameSummaryFix_Install(); }
     StagingImportDisableInstall();
     if (g_cfg.role == Role::Client) ClientHostDisableInstall();
-    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); Respawn_Init(); }
+    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); Respawn_Init(); Headless_Init(); }
     else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
     if (g_cfg.role == Role::Client) { ChatFixInstall(); PartyPanelInstall(); PortraitFixInstall(); if (g_cfg.showOtherPlayers) PanelHostFilterInstall(); PortraitDiagInstall(); ChatDiagInstall(); AreaScaleClientDiagInstall(); }
     else if (g_cfg.role == Role::None) { ChatFixGameMsgCooldownInstall(); }

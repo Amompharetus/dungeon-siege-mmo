@@ -38,7 +38,7 @@
 
 namespace {
 
-static constexpr DWORD  kScanIntervalMs    = 250;
+static constexpr DWORD  kScanIntervalMs    = 1000;
 static constexpr DWORD  kStartupSettleMs   = 3000;
 static constexpr size_t kMaxSpawnsPerTick  = 4;
 static constexpr int    kAlignEvil         = 2;   // eActorAlignment: 0=AA_GOOD, 1=AA_NEUTRAL, 2=AA_EVIL

@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.59"
+#define SIEGEHOST_VERSION "1.5.60"
 
 enum class Role { None, Server, Client };
 
@@ -86,6 +86,11 @@ struct Config {
     float       respawnMinPlayerDist     = 22.0f; // meters
     std::string respawnBossTemplates     = "chicken_white_super,chicken_red_super,colonel_norick";
     std::string respawnExcludeTemplates;
+    // [Headless] (1.5.60 - server-only headless 3D render suppression & frame pacer)
+    int         headlessEnabled          = 1;
+    int         headlessRenderSkip       = 1;
+    int         headlessRenderIntervalMs = 5000;
+    int         headlessTargetFps        = 60;
 };
 
 extern HWND g_gameHwnd;
@@ -151,3 +156,4 @@ bool JG_IsDpnidVerified(DWORD dpnid);
 #include "hosthide.h"
 #include "levelannounce.h"
 #include "respawn.h"
+#include "headless.h"
