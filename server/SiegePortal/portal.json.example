@@ -11,6 +11,7 @@
   "discord": {
     "bot_token": "",
     "channel_id": "",
+    "patch_notes_channel_id": "",
     "min_level": 10,
     "max_level": 150,
     "milestone_step": 10,

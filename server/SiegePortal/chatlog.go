@@ -92,22 +92,24 @@ func (p *Portal) handleShardChat(w http.ResponseWriter, r *http.Request) {
 		Raw:       raw,
 	}
 
-	line, err := json.Marshal(rec)
-	if err != nil {
-		jsonErr(w, 500, "marshal error")
-		return
-	}
-
-	chatLogMu.Lock()
-	err = p.appendChatLogLocked(line)
-	chatLogMu.Unlock()
-	if err != nil {
+	if err := p.recordChatLogEntry(rec); err != nil {
 		log.Printf("chatlog: failed writing chat_log.jsonl: %v", err)
 		jsonErr(w, 500, "write failed")
 		return
 	}
 
 	jsonOut(w, map[string]any{"ok": true})
+}
+
+func (p *Portal) recordChatLogEntry(rec chatLogEntry) error {
+	line, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	chatLogMu.Lock()
+	err = p.appendChatLogLocked(line)
+	chatLogMu.Unlock()
+	return err
 }
 
 func (p *Portal) appendChatLogLocked(line []byte) error {

@@ -103,8 +103,58 @@ func (p *Portal) handleRename(w http.ResponseWriter, r *http.Request, acct *Acco
 		jsonErr(w, 500, "could not store the new name")
 		return
 	}
+	p.renameFriendsLocked(oldKey, newKey)
+	p.renameDMsLocked(oldKey, oldName, newKey, newName)
 	log.Printf("account renamed: %s -> %s (saves moved=%v) from %s", oldName, newName, moved, r.RemoteAddr)
 	jsonOut(w, map[string]any{"ok": true, "name": newName, "token": p.token(newName)})
+}
+
+// GET /api/account/prefs -> {"account", "last_server_id"}
+func (p *Portal) handleGetAccountPrefs(w http.ResponseWriter, r *http.Request, acct *Account) {
+	p.mu.Lock()
+	name := acct.Name
+	lastServer := acct.LastServerID
+	p.mu.Unlock()
+	jsonOut(w, map[string]any{
+		"account":        name,
+		"last_server_id": lastServer,
+	})
+}
+
+// POST /api/account/server {"server_id":"na"|"eu"|""} -> remembers the player's last chosen realm across machines.
+func (p *Portal) handleSetAccountServer(w http.ResponseWriter, r *http.Request, acct *Account) {
+	var req struct {
+		ServerID string `json:"server_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		jsonErr(w, 400, "bad request")
+		return
+	}
+	sid := strings.TrimSpace(req.ServerID)
+	if sid != "" && len(p.cfg.Servers) > 0 {
+		matched := ""
+		for _, s := range p.cfg.Servers {
+			if strings.EqualFold(s.ID, sid) {
+				matched = s.ID
+				break
+			}
+		}
+		if matched == "" {
+			jsonErr(w, 400, "unknown realm")
+			return
+		}
+		sid = matched
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if acct.LastServerID != sid {
+		acct.LastServerID = sid
+		if err := p.saveAccountsLocked(); err != nil {
+			jsonErr(w, 500, "could not store realm preference")
+			return
+		}
+	}
+	jsonOut(w, map[string]any{"ok": true, "last_server_id": acct.LastServerID})
 }
 
 // POST /api/admin/reset-password {"Name":"..."} — only from the server itself (127.0.0.1). Returns a temporary password.

@@ -21,14 +21,18 @@ import (
 	"unicode/utf8"
 )
 
-const defaultDiscordAPIBase = "https://discord.com/api/v10"
+const (
+	defaultDiscordAPIBase      = "https://discord.com/api/v10"
+	defaultPatchNotesChannelID = "1550124358993715280"
+)
 
 // DiscordConfig configures optional Discord level-up announcements in portal.json.
 // Leave omitted (or bot_token / channel_id empty) to keep Discord posting completely disabled.
 type DiscordConfig struct {
-	BotToken       string `json:"bot_token,omitempty"`
-	ChannelID      string `json:"channel_id,omitempty"`
-	MinLevel       int    `json:"min_level,omitempty"`       // lowest Uber Level to announce (default: milestone_step, i.e. 5)
+	BotToken            string `json:"bot_token,omitempty"`
+	ChannelID           string `json:"channel_id,omitempty"`
+	PatchNotesChannelID string `json:"patch_notes_channel_id,omitempty"` // Discord channel ID to pull patch notes from (first message to latest)
+	MinLevel            int    `json:"min_level,omitempty"`              // lowest Uber Level to announce (default: milestone_step, i.e. 5)
 	MaxLevel       int    `json:"max_level,omitempty"`       // highest Uber Level to announce (default: 150)
 	MilestoneStep  int    `json:"milestone_step,omitempty"`  // default: 5 (announce 5, 10, 15, ..., 150); set 1 for every level
 	MilestoneUntil int    `json:"milestone_until,omitempty"` // if > 0, announce every level at or above this level even when milestone_step > 1
@@ -70,6 +74,24 @@ type levelUpRequest struct {
 
 func (c *DiscordConfig) enabled() bool {
 	return c != nil && strings.TrimSpace(c.BotToken) != "" && strings.TrimSpace(c.ChannelID) != ""
+}
+
+func (c *DiscordConfig) effectivePatchNotesChannelID() string {
+	if c == nil || strings.TrimSpace(c.BotToken) == "" {
+		return ""
+	}
+	id := strings.TrimSpace(c.PatchNotesChannelID)
+	if strings.EqualFold(id, "off") || strings.EqualFold(id, "none") {
+		return ""
+	}
+	if id == "" {
+		return defaultPatchNotesChannelID
+	}
+	return id
+}
+
+func (c *DiscordConfig) patchNotesEnabled() bool {
+	return c.effectivePatchNotesChannelID() != ""
 }
 
 // announcedLevelForTransition returns the Uber Level milestone to announce for a transition

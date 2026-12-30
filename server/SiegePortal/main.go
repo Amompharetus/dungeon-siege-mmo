@@ -112,6 +112,8 @@ type Account struct {
 	// 0.5.0 join guard: experience record per character (key = charKey(name)); CharsInit = existing save scanned
 	Chars     map[string]*CharRec `json:"chars,omitempty"`
 	CharsInit bool                `json:"chars_init,omitempty"`
+	// Last chosen realm ("na", "eu", etc.) synced across machines; empty on first login/registration
+	LastServerID string `json:"last_server_id,omitempty"`
 }
 
 type lease struct {
@@ -141,6 +143,19 @@ type Portal struct {
 	discordLevels map[string]int
 	discordClient *http.Client
 	discordWG     *sync.WaitGroup // non-nil only in unit tests for deterministic synchronization
+
+	// Friends & friend requests graph (portal-data/friends.json)
+	friends      *friendGraph
+	launcherSeen map[string]time.Time // lower(account) -> last authenticated launcher ping (in-memory)
+
+	// Direct messages between friends (portal-data/dm_messages.json + mirrored to chat_log.jsonl)
+	dms *dmStore
+
+	// Ephemeral in-memory launcher Public Chatroom (never persisted to disk)
+	chatroom *publicChatroom
+
+	// Discord patch notes cache (portal-data/patchnotes_cache.json)
+	patchNotes *patchNotesStore
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,20}$`)
@@ -178,21 +193,43 @@ func main() {
 		return
 	}
 	cfg := loadConfig(*cfgPath)
-	p := &Portal{cfg: cfg, accounts: map[string]*Account{}, leases: map[string]*lease{}, shards: map[string]*shardState{}, refusals: map[string]refusal{}, discordLevels: map[string]int{}}
+	p := &Portal{cfg: cfg, accounts: map[string]*Account{}, leases: map[string]*lease{}, shards: map[string]*shardState{}, refusals: map[string]refusal{}, discordLevels: map[string]int{}, launcherSeen: map[string]time.Time{}}
 	must(os.MkdirAll(filepath.Join(cfg.DataDir, "saves"), 0o755))
 	p.secret = p.loadSecret()
 	p.loadAccounts()
 	p.initAllChars()
 	p.loadLeases() // before the listener opens, so a session that was live across the restart is honoured on its first request
 	p.loadDiscordLevels()
+	p.loadFriends()
+	p.loadDMs()
+	p.chatroom = newPublicChatroom()
+	p.initPatchNotes()
 	go p.charsFlushLoop()
 	go p.leasesFlushLoop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", p.handleStatus)
+	mux.HandleFunc("GET /api/patchnotes", p.handlePatchNotes)
 	mux.HandleFunc("POST /api/login", p.handleLogin)
+	mux.HandleFunc("GET /api/account/prefs", p.auth(p.handleGetAccountPrefs))
+	mux.HandleFunc("POST /api/account/server", p.auth(p.handleSetAccountServer))
 	mux.HandleFunc("POST /api/account/password", p.auth(p.handleChangePassword))
 	mux.HandleFunc("POST /api/account/rename", p.auth(p.handleRename))
+	mux.HandleFunc("GET /api/friends", p.auth(p.handleGetFriends))
+	mux.HandleFunc("POST /api/friends/request", p.auth(p.handleFriendRequest))
+	mux.HandleFunc("POST /api/friends/accept", p.auth(p.handleFriendAccept))
+	mux.HandleFunc("POST /api/friends/decline", p.auth(p.handleFriendDecline))
+	mux.HandleFunc("POST /api/friends/cancel", p.auth(p.handleFriendCancel))
+	mux.HandleFunc("POST /api/friends/remove", p.auth(p.handleFriendRemove))
+	mux.HandleFunc("POST /api/presence/offline", p.auth(p.handlePresenceOffline))
+	mux.HandleFunc("GET /api/dm/summary", p.auth(p.handleDMSummary))
+	mux.HandleFunc("GET /api/dm/messages", p.auth(p.handleGetDMMessages))
+	mux.HandleFunc("POST /api/dm/send", p.auth(p.handleSendDM))
+	mux.HandleFunc("GET /api/chatroom/status", p.handleChatroomStatus)
+	mux.HandleFunc("POST /api/chatroom/join", p.auth(p.handleChatroomJoin))
+	mux.HandleFunc("POST /api/chatroom/leave", p.auth(p.handleChatroomLeave))
+	mux.HandleFunc("GET /api/chatroom/poll", p.auth(p.handleChatroomPoll))
+	mux.HandleFunc("POST /api/chatroom/send", p.auth(p.handleChatroomSend))
 	mux.HandleFunc("POST /api/admin/reset-password", p.handleAdminReset)
 	mux.HandleFunc("POST /api/admin/character", p.handleAdminCharacter)
 	mux.HandleFunc("POST /api/session/start", p.auth(p.handleSessionStart))
@@ -383,6 +420,9 @@ func (p *Portal) auth(h ctxHandler) http.HandlerFunc {
 		if acct == nil || acct.Banned {
 			jsonErr(w, http.StatusForbidden, "account not found or banned")
 			return
+		}
+		if r.URL.Path != "/api/presence/offline" {
+			p.touchLauncherPresence(acct.Name)
 		}
 		h(w, r, acct)
 	}
@@ -761,7 +801,7 @@ func (p *Portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOut(w, map[string]any{"token": p.token(acct.Name), "name": acct.Name, "created": created,
-		"save_rev": acct.SaveRev}) // p.mu held
+		"save_rev": acct.SaveRev, "last_server_id": acct.LastServerID}) // p.mu held
 }
 
 // Session lease: stops two PCs from using (and overwriting) the same online save at the same time.
