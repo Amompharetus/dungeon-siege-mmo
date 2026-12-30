@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-const version = "0.7.3"
+const version = "0.7.4"
 
 // defaultSendFrequency is the engine multiplayer send rate we ship. The engine's own default is 5 Hz
 // (200 ms between network flushes, measured under load); 30 Hz is the lab-verified value.
@@ -258,7 +258,13 @@ func gameCmd(cfg Config, base string) *exec.Cmd {
 		cmd.Stdout, cmd.Stderr = f, f
 	}
 	cmd.Dir = cfg.GameDir
-	cmd.Env = append(os.Environ(), "SIEGEHOST_INI="+iniArg)
+	env := append(os.Environ(), "SIEGEHOST_INI="+iniArg)
+	if runtime.GOOS != "windows" {
+		// Cap Mesa llvmpipe software rasterizer to 1 worker thread on Linux/Wine shards so it never
+		// competes across both vCPUs against DSLOA.exe's main simulation/network thread.
+		env = append(env, "LP_NUM_THREADS=1")
+	}
+	cmd.Env = env
 	return cmd
 }
 
