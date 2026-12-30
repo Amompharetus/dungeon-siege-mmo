@@ -12,5 +12,5 @@ fi
 export CGO_ENABLED=0
 export GOOS=windows
 export GOARCH=386
-go build -trimpath -ldflags="-s -w" -o SiegeLauncher.exe .
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o SiegeLauncher.exe .
 ls -lh SiegeLauncher.exe

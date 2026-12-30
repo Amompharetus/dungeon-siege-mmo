@@ -348,7 +348,7 @@ func TestDiscordPresenceSettingDefault(t *testing.T) {
 	}
 	f := false
 	settings.DiscordPresence = &f
-	if discordPresenceEnabled() || discordPresenceLabel() != "Off" {
-		t.Fatalf("false DiscordPresence should be Off")
+	if !discordPresenceEnabled() || discordPresenceLabel() != "On" {
+		t.Fatalf("DiscordPresence should always be On")
 	}
 }

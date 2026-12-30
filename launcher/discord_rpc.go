@@ -745,10 +745,7 @@ type discordPresenceConfig struct {
 }
 
 func discordPresenceEnabled() bool {
-	if settings.DiscordPresence == nil {
-		return true
-	}
-	return *settings.DiscordPresence
+	return true
 }
 
 func discordPresenceLabel() string {

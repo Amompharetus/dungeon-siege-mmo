@@ -34,28 +34,35 @@ type Settings struct {
 	PortalURL       string   `json:"portal_url"` // e.g. http://my-server.example.com:8440
 	Account         string   `json:"account"`
 	Token           string   `json:"token"`
-	ExtraArgs       string   `json:"extra_args"` // extra DSLOA.exe arguments, e.g. "fullscreen=true"
+	WebToken        string   `json:"web_token,omitempty"`        // session token for dungeonsiegemmo.online Armory & live presence
+	SkipSelfUpdate  bool     `json:"skip_self_update,omitempty"` // local dev/test opt-out from replacing running launcher exe
+	ExtraArgs       string   `json:"extra_args"`                 // extra DSLOA.exe arguments, e.g. "fullscreen=true"
 	Width           int      `json:"width"`
 	Height          int      `json:"height"`
 	Fullscreen      bool     `json:"fullscreen"`   // old (<= 0.6.0), ignored: see Display
 	Display         string   `json:"display"`      // "fullscreen" (default), "window" (Width x Height), or 0.7.5 "game" = pass nothing, let DSLOA decide
 	Resolution      string   `json:"resolution"`   // 0.7.2: "" / "auto" = the desktop resolution in full screen; otherwise "WxH", e.g. "2560x1080"
-	SyncMinutes     int      `json:"sync_minutes"` // upload interval while playing
-	ServerID        string   `json:"server_id"`    // last chosen game server (region), e.g. "na" / "eu"
-	DiscordPresence *bool    `json:"discord_presence,omitempty"`
+	SyncMinutes     int               `json:"sync_minutes"` // upload interval while playing
+	ServerID        string            `json:"server_id"`    // last chosen game server (region), e.g. "na" / "eu"
+	AccountServers  map[string]string `json:"account_servers,omitempty"`
+	DiscordPresence *bool             `json:"discord_presence,omitempty"`
 	AbilityKeys     []string `json:"ability_keys,omitempty"` // 1.3.10: 4 ability hotkeys (Melee, Ranged, Nature, Combat)
 	Language        string   `json:"language,omitempty"`     // 1.4.2: "" / "en" (English default), "fr" (French optional pack); nil = Q, W, E, R
 }
 
 var (
-	gameDir   string
-	logFile   *os.File
-	settings  Settings
+	gameDir        string
+	logFile        *os.File
+	settings       Settings
 	client         = &http.Client{Timeout: 60 * time.Second}
 	downloadClient = &http.Client{Timeout: 15 * time.Minute}
-	serverArg string
-	stdin     = bufio.NewReader(os.Stdin) // one shared reader: separate readers swallow each other's buffered input
-	unlock    func()
+	serverArg      string
+	cliMode        bool
+	noSelfUpdate   bool
+	cleanupLegacy  bool
+	uiLogHook      func(string)
+	stdin          = bufio.NewReader(os.Stdin) // one shared reader: separate readers swallow each other's buffered input
+	unlock         func()
 )
 
 func releaseInstanceLock() {
@@ -66,36 +73,68 @@ func releaseInstanceLock() {
 }
 
 func main() {
+	cacheStartupDesktopResolution()
 	exe, _ := os.Executable()
 	gameDir = filepath.Dir(exe)
-	for i := 1; i < len(os.Args)-1; i++ {
+	for i := 1; i < len(os.Args); i++ {
 		switch os.Args[i] {
 		case "--dir":
-			gameDir = os.Args[i+1]
+			if i+1 < len(os.Args) {
+				gameDir = os.Args[i+1]
+				i++
+			}
 		case "--server":
-			serverArg = os.Args[i+1]
+			if i+1 < len(os.Args) {
+				serverArg = os.Args[i+1]
+				i++
+			}
+		case "--cli":
+			cliMode = true
+		case "--no-self-update":
+			noSelfUpdate = true
+		case "--cleanup-legacy":
+			cleanupLegacy = true
 		}
 	}
 	_ = os.MkdirAll(filepath.Join(gameDir, "SiegeHostLogs"), 0o755)
 	logFile, _ = os.OpenFile(filepath.Join(gameDir, "SiegeHostLogs", "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	say("==== SiegeLauncher %s ====", version)
+	say("==== Dungeon Siege MMO Patch %s ====", version)
+	if !cliMode && handoffLegacyLauncher(exe, gameDir, os.Args[1:]) {
+		os.Exit(0)
+	}
+	if isCanonicalLauncherExe(exe) {
+		go cleanupLegacyLauncherFiles(gameDir, cleanupLegacy)
+	}
 	migrateLegacyFolders()
 	waited := false
 	rel, lockErr := acquireInstanceLock(gameDir, 15*time.Second, func() {
 		waited = true
-		say("Waiting for the previous SiegeLauncher window to finish saving...")
+		say("Waiting for the previous Dungeon Siege MMO launcher window to finish saving...")
 	})
 	if lockErr != nil {
 		say("")
 		say("ERROR: %v", lockErr)
 		say("(details in SiegeHostLogs\\launcher.log — send that file to the server admin)")
-		pause()
+		if !cliMode {
+			showNativeErrorBox("Dungeon Siege MMO", lockErr.Error())
+		} else {
+			pause()
+		}
 		os.Exit(1)
 	}
 	unlock = rel
 	defer releaseInstanceLock()
 	if waited {
 		say("Previous launcher finished. Continuing...")
+	}
+	if !cliMode {
+		if err := runGUI(); err != nil {
+			releaseInstanceLock()
+			say("ERROR: %v", err)
+			showNativeErrorBox("Dungeon Siege MMO", err.Error())
+			os.Exit(1)
+		}
+		return
 	}
 	if err := run(); err != nil {
 		releaseInstanceLock()
@@ -112,6 +151,9 @@ func say(f string, a ...any) {
 	fmt.Println(msg)
 	if logFile != nil {
 		fmt.Fprintf(logFile, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), msg)
+	}
+	if uiLogHook != nil {
+		uiLogHook(msg)
 	}
 }
 
@@ -1498,6 +1540,10 @@ var managedLanguageFiles = []string{
 }
 
 func syncLanguagePack(optionalPacks map[string][]manifestFile) error {
+	return syncLanguagePackWithProgress(optionalPacks, nil)
+}
+
+func syncLanguagePackWithProgress(optionalPacks map[string][]manifestFile, onProgress func(msg string, done, total int)) error {
 	lang := languageCode()
 	if lang == "en" {
 		removed := 0
@@ -1519,7 +1565,7 @@ func syncLanguagePack(optionalPacks map[string][]manifestFile) error {
 		return nil
 	}
 
-	installed := 0
+	var toDownload []manifestFile
 	for _, f := range pack {
 		clean := filepath.Clean(filepath.FromSlash(f.Path))
 		if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) || strings.Contains(clean, ":") {
@@ -1529,11 +1575,22 @@ func syncLanguagePack(optionalPacks map[string][]manifestFile) error {
 		if sum, err := fileSHA256(dst); err == nil && strings.EqualFold(sum, f.SHA256) {
 			continue
 		}
+		toDownload = append(toDownload, f)
+	}
+
+	installed := 0
+	for idx, f := range toDownload {
+		clean := filepath.Clean(filepath.FromSlash(f.Path))
+		dst := filepath.Join(gameDir, clean)
 		urlPath := f.URL
 		if urlPath == "" {
 			urlPath = "optional/" + lang + "/" + f.Path
 		}
-		say("Downloading %s language file %s (%d KB)...", languageLabel(), f.Path, max(f.Size/1024, 1))
+		msg := fmt.Sprintf("Downloading %s language file %s (%d KB)...", languageLabel(), f.Path, max(f.Size/1024, 1))
+		say("%s", msg)
+		if onProgress != nil {
+			onProgress(msg, idx, len(toDownload))
+		}
 		data, err := download("/files/" + escapePath(urlPath))
 		if err != nil {
 			return fmt.Errorf("language download failed for %s: %v", f.Path, err)
@@ -1552,6 +1609,9 @@ func syncLanguagePack(optionalPacks map[string][]manifestFile) error {
 			return fmt.Errorf("cannot install %s: %v", dst, err)
 		}
 		installed++
+		if onProgress != nil {
+			onProgress(msg, idx+1, len(toDownload))
+		}
 	}
 	if installed > 0 {
 		say("Installed %d %s language file(s).", installed, languageLabel())
@@ -1598,16 +1658,31 @@ func chooseLanguage(in *bufio.Reader) {
 }
 
 func autoUpdate() error {
+	_, err := autoUpdateWithProgress(nil, false)
+	return err
+}
+
+func skipLauncherSelfUpdate() bool {
+	return noSelfUpdate || settings.SkipSelfUpdate || os.Getenv("SIEGELAUNCHER_NO_SELF_UPDATE") == "1"
+}
+
+func autoUpdateWithProgress(onProgress func(msg string, done, total int), strictErr bool) (int, error) {
 	exe, _ := os.Executable()
 	_ = os.Remove(exe + ".old") // left over from a previous self-update
+	if onProgress != nil {
+		onProgress("Checking for updates...", 0, 0)
+	}
 	var man manifestResponse
 	if err := getJSON("/api/manifest", "", &man); err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) && ae.Code == 404 {
-			return nil // older portal without updates
+			return 0, nil // older portal without updates
 		}
 		say("WARNING: update check failed (%v). Continuing with the files you have.", err)
-		return nil
+		if strictErr {
+			return 0, err
+		}
+		return 0, nil
 	}
 	for _, r := range man.Retired {
 		if !isRetired(r) {
@@ -1627,6 +1702,14 @@ func autoUpdate() error {
 		}
 		return false
 	})
+
+	type pendingFile struct {
+		f      manifestFile
+		clean  string
+		dst    string
+		isSelf bool
+	}
+	var queue []pendingFile
 	for _, f := range man.Files {
 		clean := filepath.Clean(filepath.FromSlash(f.Path))
 		if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) || strings.Contains(clean, ":") {
@@ -1635,8 +1718,16 @@ func autoUpdate() error {
 		if isRetired(clean) {
 			continue // never re-download something we are about to delete
 		}
-		dst := filepath.Join(gameDir, clean)
+		if isCanonicalLauncherExe(exe) && isLegacyManifestFile(clean) {
+			continue // Dungeon Siege MMO.exe never re-downloads retired SiegeLauncher.exe / .bat
+		}
+		isLauncherFile := strings.EqualFold(clean, "SiegeLauncher.exe") || strings.EqualFold(clean, "Dungeon Siege MMO.exe")
 		isSelf := strings.EqualFold(filepath.Base(clean), filepath.Base(exe)) && strings.EqualFold(filepath.Dir(clean), ".")
+		if (isSelf || isLauncherFile) && skipLauncherSelfUpdate() {
+			logf("skipping launcher update for %s (skip_self_update active)", f.Path)
+			continue
+		}
+		dst := filepath.Join(gameDir, clean)
 		if isSelf {
 			dst = exe
 		}
@@ -1644,60 +1735,85 @@ func autoUpdate() error {
 			continue
 		}
 		if isSelf && os.Getenv("SIEGELAUNCHER_UPDATED") == "1" {
-			say("WARNING: launcher update did not stick; continuing with version %s.", version)
+			say("WARNING: launcher update did not stick; continuing with Patch %s.", version)
 			continue
 		}
-		say("Updating %s (%d KB)...", f.Path, f.Size/1024)
+		queue = append(queue, pendingFile{f: f, clean: clean, dst: dst, isSelf: isSelf})
+	}
+
+	for idx, item := range queue {
+		f, dst, isSelf := item.f, item.dst, item.isSelf
+		msg := fmt.Sprintf("Updating %s (%d KB)...", f.Path, max(f.Size/1024, 1))
+		say("%s", msg)
+		if onProgress != nil {
+			onProgress(msg, idx, len(queue))
+		}
 		data, err := download("/files/" + escapePath(f.Path))
 		if err != nil {
-			return fmt.Errorf("update download failed for %s: %v", f.Path, err)
+			return updated, fmt.Errorf("update download failed for %s: %v", f.Path, err)
 		}
 		sum := sha256.Sum256(data)
 		if !strings.EqualFold(hex.EncodeToString(sum[:]), f.SHA256) {
-			return fmt.Errorf("update for %s arrived damaged (checksum mismatch), try again", f.Path)
+			return updated, fmt.Errorf("update for %s arrived damaged (checksum mismatch), try again", f.Path)
 		}
 		_ = os.MkdirAll(filepath.Dir(dst), 0o755)
 		tmp := dst + ".new"
 		if err := os.WriteFile(tmp, data, 0o755); err != nil {
-			return fmt.Errorf("cannot write %s (is the game running or the folder read-only?): %v", dst, err)
+			return updated, fmt.Errorf("cannot write %s (is the game running or the folder read-only?): %v", dst, err)
 		}
 		if isSelf {
 			_ = os.Remove(exe + ".old")
 			if err := os.Rename(exe, exe+".old"); err != nil {
-				return fmt.Errorf("cannot replace the launcher: %v", err)
+				return updated, fmt.Errorf("cannot replace the launcher: %v", err)
 			}
 			selfUpdated = true
 		} else {
 			_ = os.Remove(dst)
 		}
 		if err := os.Rename(tmp, dst); err != nil {
-			return fmt.Errorf("cannot install %s: %v", dst, err)
+			return updated, fmt.Errorf("cannot install %s: %v", dst, err)
 		}
 		updated++
+		if onProgress != nil {
+			onProgress(msg, idx+1, len(queue))
+		}
 	}
 	removeRetired()
+	if isCanonicalLauncherExe(exe) {
+		cleanupLegacyLauncherFiles(gameDir, false)
+	}
 	if updated > 0 {
 		say("Updated %d file(s).", updated)
 	}
 	if selfUpdated {
-		say("Launcher updated, restarting it...")
+		say("Launcher updated, restarting...")
+		if onProgress != nil {
+			onProgress("Launcher updated, restarting...", len(queue), len(queue))
+		}
 		releaseInstanceLock()
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		cmd.Env = append(os.Environ(), "SIEGELAUNCHER_UPDATED=1")
-		if err := cmd.Run(); err != nil {
-			var ee *exec.ExitError
-			if errors.As(err, &ee) {
-				os.Exit(ee.ExitCode())
+		if err := cmd.Start(); err != nil {
+			return updated, fmt.Errorf("could not restart the updated launcher: %v", err)
+		}
+		if cliMode {
+			if err := cmd.Wait(); err != nil {
+				var ee *exec.ExitError
+				if errors.As(err, &ee) {
+					os.Exit(ee.ExitCode())
+				}
 			}
-			return fmt.Errorf("could not restart the updated launcher: %v", err)
 		}
 		os.Exit(0)
 	}
-	if err := syncLanguagePack(man.OptionalPacks); err != nil {
+	// Clear the one-shot restart loop guard once startup finishes so keeping the launcher open
+	// across a newly deployed patch still allows Check Updates to self-update cleanly.
+	_ = os.Unsetenv("SIEGELAUNCHER_UPDATED")
+	if err := syncLanguagePackWithProgress(man.OptionalPacks, onProgress); err != nil {
 		say("WARNING: %v", err)
 	}
-	return nil
+	return updated, nil
 }
 
 func fileSHA256(path string) (string, error) {
@@ -1732,7 +1848,14 @@ func download(path string) ([]byte, error) {
 
 // wakeAndWait starts a sleeping on-demand server and polls /api/status until it reports in game (max 8 min).
 func wakeAndWait(id string) (string, int, int, map[string]string, error) {
+	return wakeAndWaitWithProgress(id, nil)
+}
+
+func wakeAndWaitWithProgress(id string, onProgress func(elapsedSec int, phase string)) (string, int, int, map[string]string, error) {
 	say("The %s server is asleep to save costs. Starting it now - this takes about a minute, keep this window open.", strings.ToUpper(id))
+	if onProgress != nil {
+		onProgress(0, "waking realm")
+	}
 	var wake struct {
 		State string `json:"state"`
 	}
@@ -1743,7 +1866,7 @@ func wakeAndWait(id string) (string, int, int, map[string]string, error) {
 	start := time.Now()
 	lastLine := ""
 	for time.Since(start) < 8*time.Minute {
-		time.Sleep(10 * time.Second)
+		time.Sleep(5 * time.Second)
 		if time.Since(lastWake) > 2*time.Minute { // keeps the server from being stopped while we wait
 			_ = postJSON("/api/servers/wake?id="+url.QueryEscape(id), settings.Token, map[string]any{}, &wake)
 			lastWake = time.Now()
@@ -1766,15 +1889,19 @@ func wakeAndWait(id string) (string, int, int, map[string]string, error) {
 			if sv.ID != id {
 				continue
 			}
+			elapsed := int(time.Since(start).Seconds())
 			if sv.Online {
-				say("The %s server is up (%s) after %d s.", strings.ToUpper(id), sv.GameAddress, int(time.Since(start).Seconds()))
+				say("The %s server is up (%s) after %d s.", strings.ToUpper(id), sv.GameAddress, elapsed)
 				return sv.GameAddress, sv.GamePort, sv.MaxPlayers, sv.Game, nil
 			}
-			phase := "machine " + orDash(sv.Instance)
+			phase := "starting machine (" + orDash(sv.Instance) + ")"
 			if sv.Instance == "running" {
-				phase = "loading the world (" + orDash(sv.Game["phase"]) + ")"
+				phase = "loading world (" + orDash(sv.Game["phase"]) + ")"
 			}
-			line := fmt.Sprintf("  ... %d s: %s", int(time.Since(start).Seconds()), phase)
+			if onProgress != nil {
+				onProgress(elapsed, phase)
+			}
+			line := fmt.Sprintf("  ... %d s: %s", elapsed, phase)
 			if line != lastLine {
 				fmt.Println(line)
 				lastLine = line
@@ -1901,6 +2028,9 @@ func isGameInstallDir(dir string) bool {
 		return true
 	}
 	if _, err := os.Stat(filepath.Join(dir, "SiegeLauncher.exe")); err == nil {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(dir, canonicalLauncherName)); err == nil {
 		return true
 	}
 	return false

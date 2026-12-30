@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dungeon Siege MMO</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <script>window.__LAUNCHER_NONCE__ = "__INJECT_LAUNCHER_NONCE__";</script>
+</head>
+<body>
+  <div class="bg-scene" aria-hidden="true"></div>
+  <div class="bg-vignette" aria-hidden="true"></div>
+  <div class="chassis-rail chassis-top" aria-hidden="true"></div>
+  <div class="chassis-rail chassis-bottom" aria-hidden="true"></div>
+  <div class="chassis-rail chassis-left" aria-hidden="true"></div>
+  <div class="chassis-rail chassis-right" aria-hidden="true"></div>
+  <div class="chassis-bolt bolt-tl" aria-hidden="true"></div>
+  <div class="chassis-bolt bolt-tr" aria-hidden="true"></div>
+  <div class="chassis-bolt bolt-bl" aria-hidden="true"></div>
+  <div class="chassis-bolt bolt-br" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <button type="button" class="top-nav-plate" id="patch-badge" title="View Patch Notes">Patch 1.4.6</button>
+        <button type="button" class="top-nav-plate" id="btn-guidelines" title="View Guidelines">Guidelines</button>
+        <div class="top-status-plate" id="hero-summary" title="Live Realm Status">
+          <span class="dot-live" id="total-players-dot"></span>
+          <span id="total-players-text">Checking realms...</span>
+        </div>
+      </div>
+
+      <!-- Intentional open space in header for future account-wide items -->
+      <div class="topbar-spacer"></div>
+
+      <div class="topbar-actions">
+        <button type="button" class="top-btn" id="btn-website" title="Open Dungeon Siege MMO Website">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>Website</span>
+        </button>
+
+        <div class="account-cluster hidden" id="account-cluster">
+          <button type="button" class="account-pill" id="btn-my-armory" title="Open your Account Armory">
+            <span class="account-crest" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </span>
+            <span class="account-pill-name" id="top-account-name">Account</span>
+          </button>
+          <button type="button" class="icon-btn" id="btn-settings" title="Account &amp; Settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-logout" title="Sign Out">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN 2-COLUMN WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT / CENTER STAGE -->
+      <main class="main-stage">
+        <!-- Fatal folder error state -->
+        <section class="panel error-banner hidden" id="folder-error-banner">
+          <div class="error-banner-title">Game Installation Not Found</div>
+          <p id="folder-error-text"></p>
+        </section>
+
+        <!-- AUTH SCREEN (signed out) -->
+        <section class="auth-stage hidden" id="auth-stage">
+          <div class="panel auth-card">
+            <div class="auth-header">
+              <div class="auth-eyebrow">Dungeon Siege MMO</div>
+              <h1 class="auth-title" id="auth-heading">Create Account</h1>
+              <p class="auth-sub" id="auth-sub">Create your Dungeon Siege MMO account. Characters are backed up online automatically.</p>
+            </div>
+
+            <div class="seg-tabs" role="tablist">
+              <button type="button" class="seg-tab active" id="tab-register" data-mode="register">Create Account</button>
+              <button type="button" class="seg-tab" id="tab-signin" data-mode="signin">Sign In</button>
+            </div>
+
+            <form id="auth-form" class="auth-form" autocomplete="off">
+              <div class="field">
+                <label for="auth-name">Account Name</label>
+                <input type="text" id="auth-name" maxlength="20" placeholder="3-20 letters, digits, or _" required>
+              </div>
+
+              <div class="field">
+                <label for="auth-pass">Password</label>
+                <div class="pw-wrap">
+                  <input type="password" id="auth-pass" placeholder="At least 6 characters" required>
+                  <button type="button" class="pw-toggle" data-target="auth-pass" tabindex="-1" title="Show/Hide Password">Show</button>
+                </div>
+              </div>
+
+              <div class="field" id="auth-confirm-wrap">
+                <label for="auth-pass2">Confirm Password</label>
+                <div class="pw-wrap">
+                  <input type="password" id="auth-pass2" placeholder="Re-enter password">
+                  <button type="button" class="pw-toggle" data-target="auth-pass2" tabindex="-1" title="Show/Hide Password">Show</button>
+                </div>
+              </div>
+
+              <div class="field hidden" id="auth-invite-wrap">
+                <label for="auth-invite">Invite Code <span class="label-hint">(required for new accounts)</span></label>
+                <input type="text" id="auth-invite" placeholder="Enter invite code">
+              </div>
+
+              <div class="form-error hidden" id="auth-error"></div>
+
+              <button type="submit" class="btn-primary btn-full" id="auth-submit">Create Account</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- LOGGED-IN PLAY STAGE -->
+        <section class="play-stage hidden" id="play-stage">
+          <!-- Atmospheric Hero -->
+          <div class="hero-card">
+            <div class="hero-content">
+              <h1 class="hero-title">Dungeon Siege MMO</h1>
+              <p class="hero-desc">Choose your realm below and enter the persistent world of the Utraean Peninsula. Your characters and progress sync automatically while you play.</p>
+              <div class="hero-links">
+                <button type="button" class="ghost-btn" id="hero-btn-armory">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  <span>My Armory</span>
+                </button>
+                <button type="button" class="ghost-btn" id="hero-btn-patchnotes">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span>Patch Notes</span>
+                </button>
+                <button type="button" class="ghost-btn" id="hero-btn-settings">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <span>Account &amp; Settings</span>
+                </button>
+                <button type="button" class="ghost-btn" id="hero-btn-updates">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span>Check Updates</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pending local save safety notice (only visible if previous upload failed) -->
+          <div class="notice-strip hidden" id="pending-save-notice">
+            Unsaved progress from your last session is safely kept on this PC and will upload automatically before syncing.
+          </div>
+
+          <!-- Portal offline notice -->
+          <div class="notice-strip notice-danger hidden" id="portal-offline-notice">
+            <span id="portal-offline-text">Cannot reach the game portal.</span>
+            <button type="button" class="mini-btn" id="btn-retry-portal">Retry</button>
+          </div>
+
+          <!-- Realm Selection -->
+          <div class="realms-section">
+            <div class="section-head">
+              <span class="section-title">Select Realm</span>
+              <button type="button" class="text-btn" id="btn-refresh-realms" title="Refresh Realm Status">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>Refresh</span>
+              </button>
+            </div>
+            <div class="realms-grid" id="realms-grid">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Intentional open room in main stage before launch dock -->
+          <div class="stage-breathing-room"></div>
+
+          <!-- Bottom Launch Dock -->
+          <div class="launch-dock">
+            <div class="dock-left">
+              <div class="quick-chips">
+                <button type="button" class="chip" id="chip-res" data-open-tab="display" title="Change Screen Resolution">
+                  <span class="chip-k">Display</span>
+                  <span class="chip-v" id="chip-res-val">Auto</span>
+                </button>
+                <button type="button" class="chip" id="chip-lang" data-open-tab="display" title="Change Language">
+                  <span class="chip-k">Language</span>
+                  <span class="chip-v" id="chip-lang-val">EN</span>
+                </button>
+                <button type="button" class="chip" id="chip-keys" data-open-tab="hotkeys" title="Configure Ability Hotkeys">
+                  <span class="chip-k">Abilities</span>
+                  <span class="chip-v" id="chip-keys-val">Q / W / E / R</span>
+                </button>
+              </div>
+              <div class="status-line">
+                <span class="status-dot" id="dock-status-dot"></span>
+                <span class="status-text" id="dock-status-text">Initializing Dungeon Siege MMO...</span>
+              </div>
+              <div class="progress-track hidden" id="dock-progress-track">
+                <div class="progress-fill" id="dock-progress-fill"></div>
+              </div>
+            </div>
+
+            <div class="dock-right">
+              <button type="button" class="btn-play" id="btn-play" disabled>
+                <span class="btn-play-label" id="btn-play-label">PLAY</span>
+                <span class="btn-play-sub" id="btn-play-sub">Checking updates...</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- RIGHT FRIENDS SIDEBAR -->
+      <aside class="friends-rail">
+        <div class="friends-head">
+          <div class="friends-title-wrap">
+            <h2 class="friends-title">Friends</h2>
+            <span class="friends-count" id="friends-online-count">0 Online</span>
+          </div>
+          <button type="button" class="icon-btn icon-btn-sm" id="btn-refresh-friends" title="Refresh Friends">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+        </div>
+
+        <!-- Signed-out state -->
+        <div class="friends-signed-out hidden" id="friends-signed-out">
+          <p>Sign in to view your friends list, send friend requests, and inspect their Account Armory.</p>
+        </div>
+
+        <!-- Signed-in state -->
+        <div class="friends-body hidden" id="friends-body">
+          <form class="add-friend-form" id="add-friend-form" autocomplete="off">
+            <input type="text" id="add-friend-input" maxlength="20" placeholder="Add friend by account...">
+            <button type="submit" class="add-friend-btn" id="add-friend-btn" title="Send Friend Request">+</button>
+          </form>
+          <div class="friends-form-msg hidden" id="add-friend-msg"></div>
+
+          <div class="friends-loading-bar hidden" id="friends-loading-bar">
+            <span class="mini-spinner" aria-hidden="true"></span>
+            <span>Loading friends...</span>
+          </div>
+
+          <div class="friends-scroll" id="friends-scroll">
+            <!-- Incoming requests -->
+            <div class="friends-group hidden" id="group-incoming">
+              <div class="friends-group-label">Friend Requests <span class="group-badge" id="incoming-count">0</span></div>
+              <div class="friends-list" id="list-incoming"></div>
+            </div>
+
+            <!-- Online friends -->
+            <div class="friends-group" id="group-online">
+              <div class="friends-group-label">Online <span class="group-muted" id="online-count">0</span></div>
+              <div class="friends-list" id="list-online"></div>
+            </div>
+
+            <!-- Offline friends -->
+            <div class="friends-group" id="group-offline">
+              <div class="friends-group-label">Offline <span class="group-muted" id="offline-count">0</span></div>
+              <div class="friends-list" id="list-offline"></div>
+            </div>
+
+            <!-- Sent pending requests -->
+            <div class="friends-group hidden" id="group-outgoing">
+              <div class="friends-group-label">Sent Requests <span class="group-muted" id="outgoing-count">0</span></div>
+              <div class="friends-list" id="list-outgoing"></div>
+            </div>
+
+            <!-- Empty state -->
+            <div class="friends-empty hidden" id="friends-empty">
+              No friends yet. Enter an adventurer's account name above to send a friend request.
+            </div>
+          </div>
+
+          <div class="friends-chatroom-dock" id="friends-chatroom-dock">
+            <button type="button" class="chatroom-dock-btn" id="btn-open-chatroom" title="Open Public Chatroom">
+              <div class="chatroom-dock-left">
+                <span class="chatroom-dock-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <div class="chatroom-dock-text">
+                  <div class="chatroom-dock-title">
+                    <span>Public Chatroom</span>
+                    <span class="dm-unread-badge hidden" id="chatroom-min-badge">0</span>
+                  </div>
+                  <div class="chatroom-dock-sub">
+                    <span class="dot-live" id="chatroom-card-dot"></span>
+                    <span id="chatroom-card-num">0 in chat</span>
+                  </div>
+                </div>
+              </div>
+            </button>
+            <button type="button" class="chatroom-dock-leave hidden" id="btn-leave-chatroom-dock" title="Leave Public Chatroom" aria-label="Leave Public Chatroom">&times;</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ACCOUNT & SETTINGS MODAL -->
+  <div class="modal-backdrop hidden" id="settings-modal">
+    <div class="modal-box modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="settings-modal-title">Account &amp; Settings</h2>
+        <button type="button" class="modal-close" data-close-modal="settings-modal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-settings-tab="account">Account</button>
+        <button type="button" class="modal-tab" data-settings-tab="display">Game &amp; Display</button>
+        <button type="button" class="modal-tab" data-settings-tab="hotkeys">Ability Hotkeys</button>
+      </div>
+
+      <div class="modal-body" id="settings-modal-body">
+        <div class="settings-lock-banner hidden" id="settings-lock-banner">
+          Settings are locked while Dungeon Siege is running. Close the game to make changes.
+        </div>
+        <!-- TAB: ACCOUNT -->
+        <div class="settings-pane" id="pane-account">
+          <div class="account-summary-bar">
+            <div>
+              <div class="setting-hint">Signed in as</div>
+              <div class="account-summary-name" id="settings-account-name">Account</div>
+            </div>
+            <div class="account-summary-actions">
+              <button type="button" class="btn-secondary" id="settings-btn-armory">View My Armory</button>
+              <button type="button" class="btn-danger-ghost" id="settings-btn-logout">Sign Out</button>
+            </div>
+          </div>
+
+          <form class="setting-block" id="form-rename-account" autocomplete="off">
+            <div class="setting-label">Change Account Name</div>
+            <div class="setting-hint">3-20 letters, digits, or underscores. Your online characters and saves move automatically.</div>
+            <div class="rename-row">
+              <input type="text" id="rename-input" class="ds-input" maxlength="20" placeholder="New account name" required>
+              <button type="submit" class="btn-secondary">Rename Account</button>
+            </div>
+            <div class="inline-msg" id="rename-msg"></div>
+          </form>
+
+          <form class="setting-block" id="form-change-password" autocomplete="off">
+            <div class="setting-label">Change Password</div>
+            <div class="two-col-inputs">
+              <input type="password" id="cp-pass1" class="ds-input" placeholder="New password (min 6 chars)" required>
+              <input type="password" id="cp-pass2" class="ds-input" placeholder="Confirm new password" required>
+            </div>
+            <div class="setting-action-row">
+              <span class="inline-msg" id="cp-msg"></span>
+              <button type="submit" class="btn-secondary">Update Password</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- TAB: GAME & DISPLAY -->
+        <div class="settings-pane hidden" id="pane-display">
+          <div class="setting-block">
+            <div class="setting-row-head">
+              <div>
+                <div class="setting-label">Screen Resolution</div>
+                <div class="setting-hint" id="res-desktop-hint">Dungeon Siege draws its interface at a fixed pixel size. Lower resolutions make the HUD larger on big displays. Options marked ★ match your screen shape.</div>
+              </div>
+            </div>
+            <div class="res-controls">
+              <select id="set-res-select" class="ds-select"></select>
+              <div class="custom-res-row hidden" id="custom-res-row">
+                <input type="text" id="set-res-custom" class="ds-input" placeholder="e.g. 2560x1080">
+                <button type="button" class="btn-secondary" id="btn-save-custom-res">Apply</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-row-head">
+              <div>
+                <div class="setting-label">Game Language</div>
+                <div class="setting-hint">French downloads an optional ~16 MB language pack automatically.</div>
+              </div>
+            </div>
+            <div class="lang-choices">
+              <button type="button" class="choice-card" id="lang-btn-en" data-lang="en">
+                <span class="choice-title">English</span>
+                <span class="choice-sub">Default</span>
+              </button>
+              <button type="button" class="choice-card" id="lang-btn-fr" data-lang="fr">
+                <span class="choice-title">Français</span>
+                <span class="choice-sub">~16 MB pack</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: ABILITY HOTKEYS -->
+        <div class="settings-pane hidden" id="pane-hotkeys">
+          <div class="setting-block">
+            <div class="setting-label">Quick Presets</div>
+            <div class="setting-hint">Choose a preset or click any slot below and press a key (supports Ctrl, Alt, or Shift combinations).</div>
+            <div class="preset-bar">
+              <button type="button" class="preset-btn" data-preset="Q,W,E,R">Q / W / E / R</button>
+              <button type="button" class="preset-btn" data-preset="F1,F2,F3,F4">F1 - F4</button>
+              <button type="button" class="preset-btn" data-preset="Shift+1,Shift+2,Shift+3,Shift+4">Shift + 1-4</button>
+              <button type="button" class="preset-btn" data-preset="Shift+Q,Shift+W,Shift+E,Shift+R">Shift + Q/W/E/R</button>
+              <button type="button" class="preset-btn" data-preset="Off,Off,Off,Off">All Off</button>
+            </div>
+          </div>
+
+          <div class="hotkey-slots" id="hotkey-slots">
+            <div class="hotkey-row" data-slot="0">
+              <div class="hotkey-icon-box"><img src="/assets/melee.png" alt="Melee" class="hotkey-icon"></div>
+              <div class="hotkey-meta">
+                <div class="hotkey-name">Melee: Whirling Cleave</div>
+                <div class="hotkey-sub">Slot 1</div>
+              </div>
+              <button type="button" class="hotkey-bind-btn" data-bind-slot="0">Q</button>
+              <button type="button" class="mini-btn" data-unbind-slot="0" title="Disable keybind">Off</button>
+            </div>
+            <div class="hotkey-row" data-slot="1">
+              <div class="hotkey-icon-box"><img src="/assets/ranged.png" alt="Ranged" class="hotkey-icon"></div>
+              <div class="hotkey-meta">
+                <div class="hotkey-name">Ranged: Shrapnel Blast</div>
+                <div class="hotkey-sub">Slot 2</div>
+              </div>
+              <button type="button" class="hotkey-bind-btn" data-bind-slot="1">W</button>
+              <button type="button" class="mini-btn" data-unbind-slot="1" title="Disable keybind">Off</button>
+            </div>
+            <div class="hotkey-row" data-slot="2">
+              <div class="hotkey-icon-box"><img src="/assets/nature_magic.png" alt="Nature Magic" class="hotkey-icon"></div>
+              <div class="hotkey-meta">
+                <div class="hotkey-name">Nature Magic: Aegis of Renewal</div>
+                <div class="hotkey-sub">Slot 3</div>
+              </div>
+              <button type="button" class="hotkey-bind-btn" data-bind-slot="2">E</button>
+              <button type="button" class="mini-btn" data-unbind-slot="2" title="Disable keybind">Off</button>
+            </div>
+            <div class="hotkey-row" data-slot="3">
+              <div class="hotkey-icon-box"><img src="/assets/combat_magic.png" alt="Combat Magic" class="hotkey-icon"></div>
+              <div class="hotkey-meta">
+                <div class="hotkey-name">Combat Magic: Flame Nova</div>
+                <div class="hotkey-sub">Slot 4</div>
+              </div>
+              <button type="button" class="hotkey-bind-btn" data-bind-slot="3">R</button>
+              <button type="button" class="mini-btn" data-unbind-slot="3" title="Disable keybind">Off</button>
+            </div>
+          </div>
+          <div class="hotkey-capture-hint hidden" id="hotkey-capture-hint">
+            Press any key (A-Z, 0-9, F1-F12, Numpad, Space, Tab, or with Ctrl/Alt/Shift). Press Esc to cancel.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARMORY OVERLAY (Exact Website Account Armory & Character Armory) -->
+  <div class="armory-overlay hidden" id="armory-overlay">
+    <div class="armory-window">
+      <div class="armory-header-bar">
+        <div class="armory-header-left">
+          <button type="button" class="armory-topbar-btn" id="armory-back-btn">&larr; Back</button>
+        </div>
+        <div class="armory-header-title" id="armory-header-title">Account Armory</div>
+        <div class="armory-header-right">
+          <button type="button" class="armory-topbar-btn" id="armory-open-web-btn" title="Open in website">
+            <span>Open in website &#x2197;</span>
+          </button>
+          <button type="button" class="modal-close" id="armory-close-btn" aria-label="Close Armory">&times;</button>
+        </div>
+      </div>
+      <div class="armory-scroll" id="armory-root"></div>
+    </div>
+  </div>
+
+  <!-- PATCH NOTES OVERLAY (Auto-synced from Discord) -->
+  <div class="armory-overlay hidden" id="patchnotes-overlay">
+    <div class="armory-window patchnotes-window">
+      <div class="armory-header-bar">
+        <div class="armory-header-left">
+          <button type="button" class="armory-topbar-btn" id="patchnotes-back-btn">&larr; Back to launcher</button>
+        </div>
+        <div class="armory-header-title">Patch Notes</div>
+        <div class="armory-header-right">
+          <button type="button" class="armory-topbar-btn" id="patchnotes-refresh-btn" title="Refresh patch notes">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>Refresh</span>
+          </button>
+          <button type="button" class="modal-close" id="patchnotes-close-btn" aria-label="Close Patch Notes">&times;</button>
+        </div>
+      </div>
+      <div class="patchnotes-layout">
+        <aside class="patchnotes-sidebar">
+          <div class="patchnotes-sidebar-head">
+            <span>All Releases</span>
+            <span class="group-muted" id="patchnotes-count">0</span>
+          </div>
+          <div class="friends-loading-bar pn-loading-bar hidden" id="patchnotes-loading-bar">
+            <span class="mini-spinner" aria-hidden="true"></span>
+            <span>Syncing patch notes...</span>
+          </div>
+          <div class="patchnotes-list" id="patchnotes-list"></div>
+        </aside>
+        <section class="patchnotes-reader" id="patchnotes-reader">
+          <div class="armory-state-card">
+            <div class="armory-state-title">Loading Patch Notes...</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING ARMORY TOOLTIP -->
+  <div class="armory-tooltip" id="armory-floating-tooltip"></div>
+
+  <!-- GUIDELINES MODAL -->
+  <div class="modal-backdrop hidden" id="guidelines-modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="guidelines-modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="guidelines-modal-title">Guidelines</h2>
+        <button type="button" class="modal-close" data-close-modal="guidelines-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body guidelines-body">
+        <p class="guidelines-intro">By playing Dungeon Siege MMO, you are responsible for your behavior in-game and across the community. Play fair, be respectful, and enjoy the experience.</p>
+        <ol class="guidelines-list">
+          <li><strong>Respect and Online Conduct:</strong> Treat all players respectfully. Harassment, threats, bullying, hate speech, discrimination, and impersonation are prohibited. Follow all laws and required third-party terms.</li>
+          <li><strong>Content and Communication:</strong> Do not share abusive, explicit, defamatory, or illegal content. Spamming, advertising, chain messages, pyramid schemes, and self-promotion are prohibited. Do not share personal information without consent.</li>
+          <li><strong>Software and File Sharing:</strong> Only share content you have the legal right to distribute. Sharing viruses, corrupted files, or illegal software is prohibited.</li>
+          <li><strong>Commercial Activity:</strong> Advertising, selling, or soliciting is not permitted. Collecting personal information for external purposes is strictly prohibited.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOIN CODE MODAL -->
+  <div class="modal-backdrop hidden" id="joincode-modal">
+    <div class="modal-box modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 class="modal-title" id="joincode-title">Join Code Required</h2>
+        <button type="button" class="modal-close" data-close-modal="joincode-modal">&times;</button>
+      </div>
+      <form class="modal-body" id="joincode-form" autocomplete="off">
+        <p class="setting-hint" id="joincode-desc">Enter the join code for this realm.</p>
+        <input type="text" id="joincode-input" class="ds-input" placeholder="Join code" required>
+        <div class="form-error hidden" id="joincode-error"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="joincode-modal">Cancel</button>
+          <button type="submit" class="btn-primary">Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- NEW ACCOUNT PASSWORD CONFIRMATION MODAL (parity with CLI confirmCreatedPassword) -->
+  <div class="modal-backdrop hidden" id="pwconfirm-modal">
+    <div class="modal-box modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 class="modal-title">Confirm New Account Password</h2>
+      </div>
+      <form class="modal-body" id="pwconfirm-form" autocomplete="off">
+        <p class="setting-hint" id="pwconfirm-desc">A new account was created for you. Retype your password once more so a typo cannot lock you out.</p>
+        <div id="pwconfirm-step1">
+          <input type="password" id="pwconfirm-input" class="ds-input" placeholder="Retype your password">
+        </div>
+        <div id="pwconfirm-step2" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+          <input type="password" id="pwconfirm-new1" class="ds-input" placeholder="New password (min 6 chars)">
+          <input type="password" id="pwconfirm-new2" class="ds-input" placeholder="Confirm new password">
+        </div>
+        <div class="form-error hidden" id="pwconfirm-error"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="pwconfirm-keep">Keep As-Is</button>
+          <button type="submit" class="btn-primary" id="pwconfirm-submit">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- REMOVE FRIEND CONFIRMATION MODAL -->
+  <div class="modal-backdrop hidden" id="remove-friend-modal">
+    <div class="modal-box modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 class="modal-title">Remove Friend</h2>
+        <button type="button" class="modal-close" data-close-modal="remove-friend-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="setting-hint" id="remove-friend-desc">Remove this player from your friends list?</p>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="remove-friend-modal">Cancel</button>
+          <button type="button" class="btn-danger" id="remove-friend-confirm">Remove</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DIRECT MESSAGE MODAL -->
+  <div class="modal-backdrop hidden" id="dm-modal">
+    <div class="modal-box modal-chat" role="dialog" aria-modal="true" aria-labelledby="dm-modal-title">
+      <div class="modal-head">
+        <div class="chat-modal-head-left">
+          <span class="friend-dot" id="dm-peer-dot"></span>
+          <div>
+            <h2 class="modal-title" id="dm-modal-title">Direct Message</h2>
+            <div class="chat-modal-sub" id="dm-peer-sub">Friend</div>
+          </div>
+        </div>
+        <div class="chat-modal-head-right">
+          <button type="button" class="mini-btn" id="dm-btn-armory" title="Open Account Armory">Armory</button>
+          <button type="button" class="modal-close" id="dm-close-btn" aria-label="Close">&times;</button>
+        </div>
+      </div>
+      <div class="chat-messages-scroll" id="dm-messages"></div>
+      <div class="chat-error-bar hidden" id="dm-error"></div>
+      <form class="chat-composer" id="dm-form" autocomplete="off">
+        <input type="text" id="dm-input" class="ds-input" maxlength="600" placeholder="Write a direct message..." required>
+        <button type="submit" class="btn-secondary" id="dm-send-btn">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PUBLIC CHATROOM MODAL (Ephemeral: messages only after join, forgotten on close) -->
+  <div class="modal-backdrop hidden" id="chatroom-modal">
+    <div class="modal-box modal-chat" role="dialog" aria-modal="true" aria-labelledby="chatroom-modal-title">
+      <div class="modal-head">
+        <div class="chat-modal-head-left">
+          <span class="dot-live is-on" aria-hidden="true"></span>
+          <div>
+            <h2 class="modal-title" id="chatroom-modal-title">Public Chatroom</h2>
+            <div class="chat-modal-sub" id="chatroom-modal-count">1 in chat</div>
+          </div>
+        </div>
+        <div class="chat-modal-head-right">
+          <button type="button" class="modal-close" id="chatroom-minimize-btn" title="Minimize Public Chatroom" aria-label="Minimize">&minus;</button>
+          <button type="button" class="modal-close" id="chatroom-close-btn" title="Leave Public Chatroom" aria-label="Close">&times;</button>
+        </div>
+      </div>
+      <div class="chat-messages-scroll" id="chatroom-messages"></div>
+      <div class="chat-error-bar hidden" id="chatroom-error"></div>
+      <form class="chat-composer" id="chatroom-form" autocomplete="off">
+        <input type="text" id="chatroom-input" class="ds-input" maxlength="400" placeholder="Message everyone in the Public Chatroom..." required>
+        <button type="submit" class="btn-secondary" id="chatroom-send-btn">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/armory.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

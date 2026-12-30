@@ -84,7 +84,27 @@ func virtualResolution() (int, int) {
 //
 // Both numbers are logged whenever they differ, because this file's assumption about GetSystemMetrics
 // is worth being able to check against a real machine rather than trusting.
+var (
+	startupDesktopW int
+	startupDesktopH int
+)
+
+// cacheStartupDesktopResolution captures GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN) BEFORE WebView2
+// initializes so DSLOA.exe always receives the exact DPI-unaware virtual screen size it expects.
+func cacheStartupDesktopResolution() {
+	vw, vh := virtualResolution()
+	pw, ph := physicalResolution()
+	if vw > 0 && pw > 0 && (vw != pw || vh != ph) {
+		logf("display: panel is %dx%d, but the game is told %dx%d (Windows display scaling ~%d%%) - using %dx%d",
+			pw, ph, vw, vh, pw*100/vw, vw, vh)
+	}
+	startupDesktopW, startupDesktopH = pickDesktopResolution(vw, vh, pw, ph)
+}
+
 func desktopResolution() (int, int) {
+	if startupDesktopW > 0 && startupDesktopH > 0 {
+		return startupDesktopW, startupDesktopH
+	}
 	vw, vh := virtualResolution()
 	pw, ph := physicalResolution()
 	if vw > 0 && pw > 0 && (vw != pw || vh != ph) {

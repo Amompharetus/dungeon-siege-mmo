@@ -31,7 +31,7 @@ func acquireInstanceLock(dir string, wait time.Duration, onWait func()) (func(),
 		}
 		if err != nil {
 			_ = f.Close()
-			return nil, fmt.Errorf("another SiegeLauncher window is already running for this folder. Close it (or wait for its save upload to finish) before opening a new one")
+			return nil, fmt.Errorf("another Dungeon Siege MMO launcher window is already running for this folder. Close it (or wait for its save upload to finish) before opening a new one")
 		}
 	}
 	var once sync.Once
