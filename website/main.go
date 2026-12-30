@@ -604,16 +604,22 @@ func getSession(r *http.Request) (WebSession, bool) {
 	} else if c, err := r.Cookie(gmCookieName); err == nil && c.Value != "" {
 		token = c.Value
 	}
-	if token == "" {
-		return WebSession{}, false
+	if token != "" {
+		sessionsMu.RLock()
+		s, ok := sessions[token]
+		sessionsMu.RUnlock()
+		if ok && !s.ExpiresAt.Before(time.Now()) {
+			return s, true
+		}
 	}
-	sessionsMu.RLock()
-	defer sessionsMu.RUnlock()
-	s, ok := sessions[token]
-	if !ok || s.ExpiresAt.Before(time.Now()) {
-		return WebSession{}, false
+	if username, ok := verifyPortalBearerToken(r); ok {
+		return WebSession{
+			Username:  username,
+			IsGM:      isAuthorizedGM(username),
+			ExpiresAt: time.Now().Add(time.Hour),
+		}, true
 	}
-	return s, true
+	return WebSession{}, false
 }
 
 func createSession(w http.ResponseWriter, username string) (string, WebSession) {
@@ -1025,6 +1031,8 @@ func main() {
 	mux.HandleFunc("GET /api/auth/status", handleAuthStatus)
 	mux.HandleFunc("POST /api/auth/login", handleAuthLogin)
 	mux.HandleFunc("POST /api/auth/logout", handleAuthLogout)
+	mux.HandleFunc("POST /api/auth/handoff", handleAuthHandoffCreate)
+	mux.HandleFunc("GET /auth/handoff", handleAuthHandoffRedeem)
 	mux.HandleFunc("GET /api/gm/status", handleGMStatus)
 	mux.HandleFunc("POST /api/gm/login", handleGMLogin)
 	mux.HandleFunc("POST /api/gm/logout", handleGMLogout)
@@ -2986,13 +2994,25 @@ func handleGMChat(w http.ResponseWriter, r *http.Request) {
 			if err != nil || ts.Before(cutoff) {
 				continue
 			}
-			if shardFilter != "" && strings.ToLower(rec.Shard) != shardFilter {
+			if shardFilter != "" && channelFilter != "dm" && channelFilter != "chatroom" && strings.ToLower(rec.Shard) != shardFilter {
 				continue
 			}
 			if channelFilter != "" {
 				ch := strings.ToLower(rec.Channel)
 				if channelFilter == "whisper" {
 					if ch != "whisper" && ch != "lobby_whisper" {
+						continue
+					}
+				} else if channelFilter == "ingame" {
+					if ch == "whisper" || ch == "lobby_whisper" || ch == "dm" || ch == "chatroom" {
+						continue
+					}
+				} else if channelFilter == "dm" {
+					if ch != "dm" {
+						continue
+					}
+				} else if channelFilter == "chatroom" {
+					if ch != "chatroom" {
 						continue
 					}
 				} else if channelFilter == "lobby" {
