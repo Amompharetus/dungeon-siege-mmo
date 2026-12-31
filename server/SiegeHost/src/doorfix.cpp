@@ -181,6 +181,54 @@ static bool IsPrimaryThread() {
     return fn() != 0;
 }
 
+static bool GoHasStore(const void* go) {
+    void* store = nullptr;
+    if (!go || !ReadVal(go, 0x48, &store) || !store) return false;
+    // Defensive: never treat a human-owned Go as a world shopkeeper.
+    void* owner = nullptr;
+    if (ReadVal(go, 0x78, &owner) && owner && Readable(owner, 0x18)) {
+        int ctrl = 0;
+        if (ReadVal(owner, 0x14, &ctrl) && ctrl == 1) return false;
+    }
+    return true;
+}
+
+static doorfix::TrackedKind ClassifyTrackedGo(void* go) {
+    if (!go || !Readable(go, 0x9C)) return doorfix::TrackedKind::None;
+    DWORD scid = 0;
+    ReadVal(go, 0x50, &scid);
+    if (!doorfix::IsStaticMapScid(scid)) return doorfix::TrackedKind::None;
+    const char* tpl = GoTemplateName(go);
+    return doorfix::ClassifyTrackedStatic(tpl, true, GoHasStore(go));
+}
+
+// When resyncing a missing shopkeeper (e.g. Neener after a Displacer teleport), also resync
+// its direct global inventory children (shelf items & ShopStock backpacks) in FIFO order right
+// after the parent Go so the merchant's store opens populated immediately.
+static void SyncShopChildrenToClient(void* godb, void* player, void* shopGo) {
+    if (!godb || !player || !shopGo || !Readable(shopGo, 0x90)) return;
+    void** begin = nullptr;
+    void** end   = nullptr;
+    if (!ReadVal(shopGo, 0x88, &begin) || !ReadVal(shopGo, 0x8C, &end)) return;
+    if (!begin || !end || end <= begin) return;
+    size_t count = (size_t)(end - begin);
+    if (count > 512 || !Readable(begin, count * sizeof(void*))) return;
+    for (size_t i = 0; i < count; ++i) {
+        void* child = begin[i];
+        if (!child || !Readable(child, 0x9C)) continue;
+        DWORD cgoid = 0;
+        BYTE  cf96  = 0;
+        BYTE  cf97  = 0;
+        ReadVal(child, 0x4C, &cgoid);
+        ReadVal(child, 0x96, &cf96);
+        ReadVal(child, 0x97, &cf97);
+        if (!cgoid || cgoid == 0xFFFFFFFFu || (cgoid & 0xC0000000u) != 0) continue;
+        if ((cf96 & 0x88u) != 0) continue;  // pending or marked for deletion
+        DWORD bFullSync = ((cgoid & 0x00FF0000u) != 0u || (cf97 & 0x08u) != 0u) ? 1u : 0u;
+        SyncGoToClient(godb, player, child, bFullSync);
+    }
+}
+
 static void RbTreeNext(BYTE** nodePtr) {
     auto fn = (void (__thiscall*)(BYTE**))0x00557026;
     fn(nodePtr);
@@ -454,22 +502,24 @@ static BYTE __fastcall Hook_CreateGoClient(void* godb, void* edx, DWORD goid, DW
         return 1;
     }
 
-    // Guard 2: If a different stale GOID already occupies this door SCID on the client,
-    // mark the stale door for clean deletion before creating the new GOID so doors never overlap.
-    if (scid != 0 && scid != 0xFFFFFFFFu) {
+    // Guard 2: If a different stale GOID already occupies this tracked door/switch/shop SCID on
+    // the client, mark the stale object for clean deletion before creating the new GOID so static
+    // objects never overlap or duplicate.
+    if (doorfix::IsStaticMapScid(scid)) {
         DWORD oldGoid = FindGoidByScid(godb, scid);
         if (oldGoid != 0 && oldGoid != 0xFFFFFFFFu && oldGoid != goid) {
             void* oldGo = GoByGoid(oldGoid);
             if (oldGo && Readable(oldGo, 0x9C)) {
-                const char* oldTpl = GoTemplateName(oldGo);
-                if (doorfix::IsDoorTemplateName(oldTpl)) {
+                doorfix::TrackedKind oldKind = ClassifyTrackedGo(oldGo);
+                if (oldKind != doorfix::TrackedKind::None) {
+                    const char* oldTpl = GoTemplateName(oldGo);
                     BYTE oldF96 = 0;
                     ReadVal(oldGo, 0x96, &oldF96);
                     if ((oldF96 & 0x08u) == 0) {
                         MarkGoForDeletion(godb, oldGoid);
                         if (++g_cliStaleDelLogCount <= 30) {
-                            Log("DoorFix[CLI]: marked stale door goid=0x%08lX for deletion before recreating scid=0x%08lX as goid=0x%08lX (tpl=%s)",
-                                oldGoid, scid, goid, oldTpl);
+                            Log("DoorFix[CLI]: marked stale %s goid=0x%08lX for deletion before recreating scid=0x%08lX as goid=0x%08lX (tpl=%s)",
+                                doorfix::TrackedKindName(oldKind), oldGoid, scid, goid, oldTpl);
                         }
                     }
                 }
@@ -622,14 +672,11 @@ static void SnapshotLoadedDoorGoids(void* godb, std::vector<DWORD>& outGoids) {
     auto readUnlock = (void (__thiscall*)(void*))(*(void**)0x007AC394);
     if (!readLock || !readUnlock) return;
 
-    auto maybeAddDoor = [&](void* go) {
+    auto maybeAddTracked = [&](void* go) {
         if (!go || !Readable(go, 0x9C)) return;
         DWORD goid = *(const DWORD*)((const BYTE*)go + 0x4C);
         if (!goid || goid == 0xFFFFFFFFu || (goid & 0xC0000000u) != 0) return;
-        DWORD scid = *(const DWORD*)((const BYTE*)go + 0x50);
-        if (!scid || scid == 0xFFFFFFFFu) return;
-        const char* tpl = GoTemplateName(go);
-        if (!doorfix::IsDoorTemplateName(tpl)) return;
+        if (ClassifyTrackedGo(go) == doorfix::TrackedKind::None) return;
         for (DWORD existing : outGoids) {
             if (existing == goid) return;
         }
@@ -648,7 +695,7 @@ static void SnapshotLoadedDoorGoids(void* godb, std::vector<DWORD>& outGoids) {
                 DWORD magic = *(const DWORD*)(cur + 0x10);
                 if (!magic) continue;
                 void* go = *(void* const*)(cur + 0x00);
-                maybeAddDoor(go);
+                maybeAddTracked(go);
             }
         }
     }
@@ -669,7 +716,7 @@ static void SnapshotLoadedDoorGoids(void* godb, std::vector<DWORD>& outGoids) {
             while (node && node != sentinel && ++guard <= 8192) {
                 if (!Readable(node, 0x14)) break;
                 void* go = *(void* const*)(node + 0x10);
-                maybeAddDoor(go);
+                maybeAddTracked(go);
                 RbTreeNext(&node);
             }
         }
@@ -758,6 +805,7 @@ static void ClientDoorTick() {
     doorfix::DoorSyncReport rep{};
     rep.magic    = doorfix::kDoorSyncMagic;
     rep.version  = doorfix::kDoorSyncVersion;
+    rep.flags    = doorfix::kFlagTracksShopsAndLevers;
     rep.heroNode = heroNode;
 
     for (DWORD goid : doorGoids) {
@@ -768,15 +816,18 @@ static void ClientDoorTick() {
         ReadVal(go, 0x96, &f96);
         if (f96 & 0x08u) continue;  // marked for deletion
 
-        // Report every live/pending door present in client GoDb so server knows we have it.
+        doorfix::TrackedKind kind = ClassifyTrackedGo(go);
+        if (kind == doorfix::TrackedKind::None) continue;
+
+        // Report every live/pending tracked door, switch, and shop present in client GoDb.
         if (rep.count < doorfix::kMaxReportedDoors) {
             rep.doorGoids[rep.count++] = goid;
         } else {
             rep.flags |= doorfix::kFlagTruncated;
         }
 
-        // Client-side P2 self-heal: committed door in our frustum with purged nema (lod >= 2)
-        // or invisible while still usable -> reconstitute immediately so it renders & is clickable.
+        // Client-side P2 self-heal: committed door/switch/shop in our frustum with purged nema
+        // (lod >= 2) or missing visibility -> reconstitute immediately so it renders & is clickable.
         if ((f96 & 0x80u) != 0) continue;  // still in pending creation map
         DWORD fm = 0;
         if (!ReadVal(go, 0x68, &fm) || fm == 0) continue;
@@ -806,21 +857,22 @@ static void ClientDoorTick() {
             ReadVal(nema, 0x78, &lod);
             if (lod >= 2 && !HasFailedHeal(goid)) {
                 bool ok = NemaReconstitute(nema, 0, 1);
-                if (isUsable) NemaResetPose(nema);
+                if (kind != doorfix::TrackedKind::Shop && isUsable) NemaResetPose(nema);
                 int newLod = 0;
                 ReadVal(nema, 0x78, &newLod);
                 if (newLod >= 2 && g_failedHealGoids.size() < 64) {
                     g_failedHealGoids.push_back(goid);
                 }
-                Log("DoorFix[CLI]: healed purged door scid=0x%08lX goid=0x%08lX tpl=%s node=0x%08lX (lod %d -> %d, ok=%d)",
-                    scid, goid, GoTemplateName(go), nodeGuid, lod, newLod, ok ? 1 : 0);
+                Log("DoorFix[CLI]: healed purged %s scid=0x%08lX goid=0x%08lX tpl=%s node=0x%08lX (lod %d -> %d, ok=%d)",
+                    doorfix::TrackedKindName(kind), scid, goid, GoTemplateName(go), nodeGuid, lod, newLod, ok ? 1 : 0);
             }
         }
 
-        if (isUsable && !isVisible) {
+        bool shouldBeVisible = (kind == doorfix::TrackedKind::Shop) || isUsable;
+        if (shouldBeVisible && !isVisible) {
             SetIsVisible(asp, true);
-            Log("DoorFix[CLI]: restored visibility on usable door scid=0x%08lX goid=0x%08lX tpl=%s",
-                scid, goid, GoTemplateName(go));
+            Log("DoorFix[CLI]: restored visibility on %s scid=0x%08lX goid=0x%08lX tpl=%s",
+                doorfix::TrackedKindName(kind), scid, goid, GoTemplateName(go));
         }
     }
 
@@ -878,6 +930,8 @@ static void ServerDoorTick() {
         ReadVal(player, 0x0C, &plId);
         if (!plFrustum) continue;
 
+        bool clientTracksExtras = (item.report.flags & doorfix::kFlagTracksShopsAndLevers) != 0;
+
         for (DWORD goid : doorGoids) {
             void* go = GoByGoid(goid);
             if (!go || !Readable(go, 0x9C)) continue;
@@ -889,27 +943,37 @@ static void ServerDoorTick() {
             DWORD fm = 0;
             if (!ReadVal(go, 0x68, &fm) || (fm & plFrustum) == 0) continue;
 
+            doorfix::TrackedKind kind = ClassifyTrackedGo(go);
+            if (kind == doorfix::TrackedKind::None) continue;
+            if (kind != doorfix::TrackedKind::Door && !clientTracksExtras) continue;
+
             void* asp = nullptr;
             if (!ReadVal(go, 0x04, &asp) || !asp || !Readable(asp, 0x48)) continue;
             DWORD a3c = 0;
             ReadVal(asp, 0x3C, &a3c);
 
+            bool isVisible    = (a3c & 0x0001u) != 0;
             bool doesBlock    = (a3c & 0x0040u) != 0;
             bool isSelectable = (a3c & 0x0200u) != 0;
             bool isUsable     = (a3c & 0x0800u) != 0;
-            if (!doesBlock) continue;
 
             DWORD scid = 0;
             ReadVal(go, 0x50, &scid);
             const char* tpl = GoTemplateName(go);
 
-            // Server P3 self-heal: oneshot gear door already in Done$ (ScidBit 1 == true,
-            // non-selectable & non-usable) must never block pathing.
-            if (doorfix::IsGearDoorTemplateName(tpl) && !isSelectable && !isUsable && GetScidBit(godb, scid, 1)) {
-                SetDoesBlockPath(asp, false);
-                Log("DoorFix[SRV]: cleared stale blocking flag on Done$ door scid=0x%08lX goid=0x%08lX tpl=%s",
-                    scid, goid, tpl);
-                continue;
+            if (kind == doorfix::TrackedKind::Door) {
+                if (!doesBlock) continue;
+                // Server P3 self-heal: oneshot gear door already in Done$ (ScidBit 1 == true,
+                // non-selectable & non-usable) must never block pathing.
+                if (doorfix::IsGearDoorTemplateName(tpl) && !isSelectable && !isUsable && GetScidBit(godb, scid, 1)) {
+                    SetDoesBlockPath(asp, false);
+                    Log("DoorFix[SRV]: cleared stale blocking flag on Done$ door scid=0x%08lX goid=0x%08lX tpl=%s",
+                        scid, goid, tpl);
+                    continue;
+                }
+            } else if (kind == doorfix::TrackedKind::Switch) {
+                // Displacer switches & levers remain visible even during their 20-30s cooldown.
+                if (!isVisible && !isSelectable && !isUsable) continue;
             }
 
             if (doorfix::ReportContainsGoid(item.report, goid)) {
@@ -925,9 +989,12 @@ static void ServerDoorTick() {
                 ReadVal(go, 0x64, &regId);
                 ReadVal(go, 0x97, &f97);
                 DWORD bFullSync = (f97 >> 3) & 1u;
-                Log("DoorFix[SRV]: RESYNC missing door scid=0x%08lX goid=0x%08lX tpl=%s reg=0x%lX node=0x%08lX fm=0x%lX a3c=0x%04lX f96=0x%02X f97=0x%02X -> dpnid=0x%08lX plId=0x%lX heroNode=0x%08lX",
-                    scid, goid, tpl, regId, nodeGuid, fm, a3c, (unsigned)f96, (unsigned)f97, item.dpnid, plId, item.report.heroNode);
+                Log("DoorFix[SRV]: RESYNC missing %s scid=0x%08lX goid=0x%08lX tpl=%s reg=0x%lX node=0x%08lX fm=0x%lX a3c=0x%04lX f96=0x%02X f97=0x%02X -> dpnid=0x%08lX plId=0x%lX heroNode=0x%08lX",
+                    doorfix::TrackedKindName(kind), scid, goid, tpl, regId, nodeGuid, fm, a3c, (unsigned)f96, (unsigned)f97, item.dpnid, plId, item.report.heroNode);
                 SyncGoToClient(godb, player, go, bFullSync);
+                if (kind == doorfix::TrackedKind::Shop) {
+                    SyncShopChildrenToClient(godb, player, go);
+                }
             }
         }
     }

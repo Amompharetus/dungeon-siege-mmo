@@ -29,6 +29,35 @@ static void TestTemplateMatching() {
     assert(IsGearDoorTemplateName("dsx_gear_door"));
     assert(IsGearDoorTemplateName("2W_dsx_gear_door"));
     assert(!IsGearDoorTemplateName("door_cav_01"));
+
+    using doorfix::IsSwitchTemplateName;
+    using doorfix::IsStaticMapScid;
+    using doorfix::ClassifyTrackedStatic;
+    using doorfix::TrackedKind;
+
+    assert(IsSwitchTemplateName("lever_glb_06_message"));
+    assert(IsSwitchTemplateName("LEVER_GLB_06_MESSAGE"));
+    assert(IsSwitchTemplateName("2W_lever_glb_05"));
+    assert(IsSwitchTemplateName("mmo_loa_lever_gob_01"));
+    assert(IsSwitchTemplateName("lever_cav_stone_01"));
+    assert(!IsSwitchTemplateName("bush_grs_button_01"));
+    assert(!IsSwitchTemplateName("elevator_instant_4s_1c"));
+    assert(!IsSwitchTemplateName("mmo_loa_neener"));
+    assert(!IsSwitchTemplateName(nullptr));
+
+    assert(IsStaticMapScid(0x0B2000AAu));
+    assert(IsStaticMapScid(0x0B200B21u));
+    assert(!IsStaticMapScid(0u));
+    assert(!IsStaticMapScid(0xFFFFFFFFu));
+    assert(!IsStaticMapScid(0xFFFFFFFEu));
+
+    // Static doors, switches, and shops classify accurately; dynamic/player Gos never match
+    assert(ClassifyTrackedStatic("dsx_gear_door", true, false) == TrackedKind::Door);
+    assert(ClassifyTrackedStatic("lever_glb_06_message", true, false) == TrackedKind::Switch);
+    assert(ClassifyTrackedStatic("mmo_loa_neener", true, true) == TrackedKind::Shop);
+    assert(ClassifyTrackedStatic("mmo_loa_dsx_goblin_vendingmachine", true, true) == TrackedKind::Shop);
+    assert(ClassifyTrackedStatic("base_pm_fb", false, true) == TrackedKind::None);
+    assert(ClassifyTrackedStatic("golem_clockwork", true, false) == TrackedKind::None);
 }
 
 static void TestPacketValidation() {
@@ -38,7 +67,7 @@ static void TestPacketValidation() {
     src.magic = kDoorSyncMagic;
     src.version = kDoorSyncVersion;
     src.count = 3;
-    src.flags = 0;
+    src.flags = kFlagTracksShopsAndLevers;
     src.heroNode = 0x20EC9A46u;
     src.doorGoids[0] = 0x100000CDu;
     src.doorGoids[1] = 0x070000C4u;
@@ -50,6 +79,7 @@ static void TestPacketValidation() {
     DoorSyncReport dst{};
     assert(ValidateReportPacket(reinterpret_cast<const uint8_t*>(&src), sz, &dst));
     assert(dst.count == 3);
+    assert((dst.flags & kFlagTracksShopsAndLevers) != 0);
     assert(dst.heroNode == 0x20EC9A46u);
     assert(ReportContainsGoid(dst, 0x100000CDu));
     assert(ReportContainsGoid(dst, 0x070000C4u));

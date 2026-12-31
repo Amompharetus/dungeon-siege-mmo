@@ -8,10 +8,11 @@
 
 namespace doorfix {
 
-static constexpr uint32_t kDoorSyncMagic      = 0x52444853u;  // "SHDR"
-static constexpr uint8_t  kDoorSyncVersion    = 1u;
-static constexpr uint8_t  kMaxReportedDoors   = 64u;
-static constexpr uint16_t kFlagTruncated      = 0x0001u;
+static constexpr uint32_t kDoorSyncMagic           = 0x52444853u;  // "SHDR"
+static constexpr uint8_t  kDoorSyncVersion         = 1u;
+static constexpr uint8_t  kMaxReportedDoors        = 64u;
+static constexpr uint16_t kFlagTruncated           = 0x0001u;
+static constexpr uint16_t kFlagTracksShopsAndLevers = 0x0002u;  // 1.5.62+: report also includes static shops & levers/switches
 
 static constexpr uint32_t kMissingGraceMs     = 3500u;  // must be absent across >=2 reports spanning >=3.5s (avoids streaming-in races)
 static constexpr uint32_t kResyncCooldownMs   = 5000u;  // minimum gap between resyncs for same (dpnid, goid)
@@ -191,6 +192,41 @@ inline bool IsDoorTemplateName(const char* tpl) {
 inline bool IsGearDoorTemplateName(const char* tpl) {
     if (!tpl || !*tpl) return false;
     return StartsWithNoCase(StripTemplatePrefixes(tpl), "dsx_gear_door");
+}
+
+// Matches interactive levers & displacer transport switches (lever_glb_06_message, lever_glb_05,
+// lever_gob_01, lever_cav_stone_01, etc.).
+inline bool IsSwitchTemplateName(const char* tpl) {
+    if (!tpl || !*tpl) return false;
+    return StartsWithNoCase(StripTemplatePrefixes(tpl), "lever_");
+}
+
+inline bool IsStaticMapScid(uint32_t scid) {
+    return scid != 0u && scid != 0xFFFFFFFFu && scid != 0xFFFFFFFEu;
+}
+
+enum class TrackedKind : uint8_t {
+    None   = 0,
+    Door   = 1,
+    Switch = 2,
+    Shop   = 3,
+};
+
+inline TrackedKind ClassifyTrackedStatic(const char* tpl, bool hasStaticScid, bool hasStore) {
+    if (!hasStaticScid) return TrackedKind::None;
+    if (IsDoorTemplateName(tpl)) return TrackedKind::Door;
+    if (IsSwitchTemplateName(tpl)) return TrackedKind::Switch;
+    if (hasStore) return TrackedKind::Shop;
+    return TrackedKind::None;
+}
+
+inline const char* TrackedKindName(TrackedKind kind) {
+    switch (kind) {
+        case TrackedKind::Door:   return "door";
+        case TrackedKind::Switch: return "switch";
+        case TrackedKind::Shop:   return "shop";
+        default:                  return "object";
+    }
 }
 
 // Pure invariants for GoDb+0x300 (m_bFullXfer) leak recovery around GoDb::CloneGoImpl (0x0054A7BA)

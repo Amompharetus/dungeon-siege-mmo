@@ -321,34 +321,51 @@ static void TestShadowjumperArenaGateAndWakeLifecycle() {
     assert(!IsStaleShadowjumperDropTemplate("st_ra_g_c_s_fin"));
     assert(!IsStaleShadowjumperDropTemplate(nullptr));
 
-    assert(IsClockroomFloorNode(0xFB29A2C7u));
-    assert(IsClockroomFloorNode(0x553A0FB2u));
-    assert(IsClockroomFloorNode(0x66FB9782u));
-    assert(IsClockroomFloorNode(0x23135DFBu));
-    assert(!IsClockroomFloorNode(0x33BB9AD9u));  // boss entry ramp, not floor
-    assert(IsClockroomBossArenaNode(0x33BB9AD9u));
-    assert(!IsClockroomBossArenaNode(0x9FE2E888u));  // upper catwalk
-    assert(!IsClockroomBossArenaNode(0xF081318Du));  // upper catwalk
-    assert(!IsClockroomBossArenaNode(0x00E4C470u));  // upper catwalk
-    assert(!IsClockroomBossArenaNode(0x2E8F489Du));  // upper catwalk
+    // Byte-swapped in-memory SiegeGuids (matching DSLOA.exe memory representation of .gas hex literals)
+    assert(SiegeGuidMem(0xFB29A2C7u) == 0xC7A229FBu);
+    assert(SiegeGuidMem(0x553A0FB2u) == 0xB20F3A55u);
+    assert(SiegeGuidMem(0x66FB9782u) == 0x8297FB66u);
+    assert(SiegeGuidMem(0x23135DFBu) == 0xFB5D1323u);
+    assert(SiegeGuidMem(0x33BB9AD9u) == 0xD99ABB33u);
 
-    // 2. Shadowjumper first seen mid-chase on another floor quadrant -> anchored to canonical spawn pos
+    // Unswapped .gas literals must NOT match in-memory checks (regression guard for 1.5.61 bug)
+    assert(!IsClockroomFloorNode(0xFB29A2C7u));
+    assert(!IsClockroomFloorNode(0x553A0FB2u));
+    assert(!IsClockroomFloorNode(0x66FB9782u));
+    assert(!IsClockroomFloorNode(0x23135DFBu));
+
+    assert(IsClockroomFloorNode(0xC7A229FBu));
+    assert(IsClockroomFloorNode(0xB20F3A55u));
+    assert(IsClockroomFloorNode(0x8297FB66u));
+    assert(IsClockroomFloorNode(0xFB5D1323u));
+    assert(!IsClockroomFloorNode(0xD99ABB33u));       // boss entry stair ramp, not lower floor
+    assert(IsClockroomBossArenaNode(0xD99ABB33u));    // still part of arena for anchor & Staff cleanup
+    assert(!IsClockroomBossArenaNode(SiegeGuidMem(0x9FE2E888u)));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(SiegeGuidMem(0xF081318Du)));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(SiegeGuidMem(0x00E4C470u)));  // upper catwalk
+    assert(!IsClockroomBossArenaNode(SiegeGuidMem(0x2E8F489Du)));  // upper catwalk
+
+    // 2. Shadowjumper first seen mid-chase on another floor quadrant or stair ramp -> anchored to canonical in-memory pos
     Manager mgr;
     const uint64_t kDelay = 1800000;
-    Pos chasedPos{ 5.0f, 0.0f, 12.0f, 0x66FB9782u };
+    Pos chasedPos{ 5.0f, 0.0f, 12.0f, 0x8297FB66u };
     Quat chasedOrient{ 0.0f, 1.0f, 0.0f, 0.0f };
     size_t sSj = mgr.TrackAlive(0xD001, 0x0B8000BBu, "mmo_loa_dsx_shadow_bigboss", true, chasedPos, chasedOrient, 1000);
     assert(sSj == 0);
-    assert(mgr.Slots()[sSj].homePos.node == 0xFB29A2C7u);
+    assert(mgr.Slots()[sSj].homePos.node == 0xC7A229FBu);
     assert(mgr.Slots()[sSj].homePos.x < -8.0f && mgr.Slots()[sSj].homePos.x > -8.5f);
-    assert(mgr.Slots()[sSj].lastSeenNode == 0x66FB9782u);
+    assert(mgr.Slots()[sSj].lastSeenNode == 0x8297FB66u);
 
-    // 3. Killed -> Ready after 30 min -> blocked while players are only on upper catwalk!
+    // 3. Killed -> Ready after 30 min -> blocked while players are on upper catwalk OR top of stair ramp!
     assert(mgr.MarkDead(sSj, 5000, kDelay, kDelay));
-    std::vector<uint32_t> catwalkPlayers = { 0x9FE2E888u, 0xF081318Du };
+    std::vector<uint32_t> playerNodes = {
+        SiegeGuidMem(0x9FE2E888u),
+        SiegeGuidMem(0xF081318Du),
+        SiegeGuidMem(0x33BB9AD9u),  // stair ramp — must NOT spawn Shadowjumper while clearing catwalk!
+    };
     auto gate = [&](const Slot& s) {
         if (IsShadowjumperTemplate(s.templateLower) && IsClockroomFloorNode(s.homePos.node)) {
-            return AnyPlayerInClockroomBossArena(catwalkPlayers);
+            return AnyPlayerOnClockroomFloor(playerNodes);
         }
         return true;
     };
@@ -356,8 +373,8 @@ static void TestShadowjumperArenaGateAndWakeLifecycle() {
     assert(c.empty());
     assert(mgr.Slots()[sSj].state == SlotState::Ready);
 
-    // 4. Player steps onto boss ramp (0x33BB9AD9) -> Shadowjumper immediately eligible!
-    catwalkPlayers.push_back(0x33BB9AD9u);
+    // 4. Player steps onto lower floor quadrant (0x66FB9782 -> mem 0x8297FB66) -> Shadowjumper immediately eligible!
+    playerNodes.push_back(SiegeGuidMem(0x66FB9782u));
     c = mgr.CollectSpawnCandidates(5000 + kDelay + 250, [](uint32_t) { return true; }, [](const Pos&) { return false; }, 4, gate);
     assert(c.size() == 1 && c[0] == sSj);
 
@@ -365,10 +382,27 @@ static void TestShadowjumperArenaGateAndWakeLifecycle() {
     assert(mgr.OnSpawnSucceeded(sSj, 0xD002, 5000 + kDelay + 250));
     assert(mgr.Slots()[sSj].needsWakeCheck);
     assert(!mgr.Slots()[sSj].wokeStartupReveal);
+    assert(mgr.Slots()[sSj].wakeFixCount == 0);
     mgr.MarkWokeStartupReveal(sSj);
     assert(mgr.Slots()[sSj].wokeStartupReveal);
+    assert(mgr.Slots()[sSj].wakeFixCount == 1);
     mgr.ClearWakeCheck(sSj);
     assert(!mgr.Slots()[sSj].needsWakeCheck);
+
+    // 6. Continuous startup-reveal wake decision (Air Elemental frustum re-entry bug vs legit boss/spell phases)
+    // Healthy alive monster -> no fix needed in either window
+    assert(!ShouldFixStartupReveal(true,  0, false, true, true, false, 2, true, true));
+    assert(!ShouldFixStartupReveal(false, 0, false, true, true, false, 2, true, true));
+    // mind+0x15 bit0 pending startup re-entry flag -> ALWAYS triggers fix even after initial window!
+    assert(ShouldFixStartupReveal(false, 0, true, true, true, false, 2, true, true));
+    // JAT_STARTUP == 29 -> ALWAYS triggers fix even after initial window!
+    assert(ShouldFixStartupReveal(false, 29, false, true, true, false, 2, true, true));
+    // Stuck untargetable Air Elemental (jat=0, sel=0, inv=1, atk=0/0) after initial window -> triggers fix!
+    assert(ShouldFixStartupReveal(false, 0, false, true, false, true, 2, false, false));
+    // Legit Shadowjumper heal shield (sel=1, inv=1, mayBeAtk=0) after initial window -> must NOT interfere!
+    assert(!ShouldFixStartupReveal(false, 0, false, true, true, true, 2, true, false));
+    // Legit Water Elemental submerge / Freeze spell (vis=0, sel=1, mayBeAtk=0) after initial window -> must NOT interfere!
+    assert(!ShouldFixStartupReveal(false, 0, false, false, true, false, 2, true, false));
 }
 
 int main() {

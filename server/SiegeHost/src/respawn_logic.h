@@ -93,17 +93,26 @@ inline bool StartsWith(const std::string& s, const char* prefix) {
     return true;
 }
 
-// Great Clock boss room (a9_r3_clockroom) node geometry:
-//   - Lower arena floor quadrants (y ~= 0.0): 0xFB29A2C7, 0x553A0FB2, 0x66FB9782, 0x23135DFB
-//   - Boss entry ramp from upper catwalk (holds Run #1 reveal trigger 0x0B8000C9): 0x33BB9AD9
-//   - Upper catwalk ring (y ~= 4.51): 0x9FE2E888, 0xF081318D, 0x00E4C470, 0x2E8F489D
+// DSLOA.exe stores SiegeGuid values byte-swapped (big-endian bytes in uint32_t) in memory
+// compared to their .gas hex literals (e.g. .gas 0xFB29A2C7 == in-memory 0xC7A229FB).
+constexpr uint32_t SiegeGuidMem(uint32_t gasGuid) {
+    return ((gasGuid & 0x000000FFu) << 24) |
+           ((gasGuid & 0x0000FF00u) << 8)  |
+           ((gasGuid & 0x00FF0000u) >> 8)  |
+           ((gasGuid & 0xFF000000u) >> 24);
+}
+
+// Great Clock boss room (a9_r3_clockroom) node geometry (in-memory byte-swapped SiegeGuids):
+//   - Lower arena floor quadrants (y ~= 0.0): .gas 0xFB29A2C7, 0x553A0FB2, 0x66FB9782, 0x23135DFB
+//   - Boss entry stair ramp from upper catwalk: .gas 0x33BB9AD9 (top joins catwalk at y ~= -0.54)
+//   - Upper catwalk ring (y ~= 4.51): .gas 0x9FE2E888, 0xF081318D, 0x00E4C470, 0x2E8F489D
 inline bool IsClockroomFloorNode(uint32_t node) {
-    return node == 0xFB29A2C7u || node == 0x553A0FB2u ||
-           node == 0x66FB9782u || node == 0x23135DFBu;
+    return node == SiegeGuidMem(0xFB29A2C7u) || node == SiegeGuidMem(0x553A0FB2u) ||
+           node == SiegeGuidMem(0x66FB9782u) || node == SiegeGuidMem(0x23135DFBu);
 }
 
 inline bool IsClockroomBossArenaNode(uint32_t node) {
-    return IsClockroomFloorNode(node) || node == 0x33BB9AD9u;
+    return IsClockroomFloorNode(node) || node == SiegeGuidMem(0x33BB9AD9u);
 }
 
 inline bool IsShadowjumperTemplate(const std::string& tplLower) {
@@ -117,11 +126,21 @@ inline bool IsStaleShadowjumperDropTemplate(const char* templateName) {
 }
 
 inline Pos CanonicalShadowjumperPos() {
-    return Pos{ -8.23819f, -0.00215f, 7.37837f, 0xFB29A2C7u };
+    return Pos{ -8.23819f, -0.00215f, 7.37837f, SiegeGuidMem(0xFB29A2C7u) };
 }
 
 inline Quat CanonicalShadowjumperOrient() {
     return Quat{ 0.0f, -0.92388f, 0.0f, -0.382683f };
+}
+
+// Strict lower-floor trigger for Shadowjumper respawn: excludes upper catwalk AND stair ramp
+// 0x33BB9AD9 (whose top reaches catwalk height), so players clearing the catwalk never trigger
+// Shadowjumper from below; stepping onto the bottom floor quadrant (0x66FB9782, ~25m away) spawns him.
+inline bool AnyPlayerOnClockroomFloor(const std::vector<uint32_t>& alivePlayerNodes) {
+    for (uint32_t n : alivePlayerNodes) {
+        if (IsClockroomFloorNode(n)) return true;
+    }
+    return false;
 }
 
 inline bool AnyPlayerInClockroomBossArena(const std::vector<uint32_t>& alivePlayerNodes) {
@@ -129,6 +148,30 @@ inline bool AnyPlayerInClockroomBossArena(const std::vector<uint32_t>& alivePlay
         if (IsClockroomBossArenaNode(n)) return true;
     }
     return false;
+}
+
+// Startup-reveal wake decision for AliveRespawned monsters:
+//   - Initial post-spawn window: heal any combat-readiness defect (vis/sel/invinc/align/atk/JAT_STARTUP).
+//   - Continuous lifetime guard (after initial window): heal ONLY the exact job_startup_reveal.skrit
+//     signature (JAT_STARTUP, pending mind+0x15 bit0 re-entry flag, or unselectable+invincible/passive),
+//     which never collides with Shadowjumper's heal shield (sel=1), Water Elemental hide (sel=1),
+//     Freeze (sel=1), or Charm (skipped separately via generic state).
+inline bool ShouldFixStartupReveal(bool inInitialWakeWindow,
+                                   int frontJat,
+                                   bool pendingStartupFlag,
+                                   bool vis,
+                                   bool sel,
+                                   bool invinc,
+                                   int align,
+                                   bool mayAtk,
+                                   bool mayBeAtk,
+                                   int jatStartup = 29,
+                                   int alignEvil = 2) {
+    if (frontJat == jatStartup || pendingStartupFlag) return true;
+    if (inInitialWakeWindow) {
+        return !vis || !sel || invinc || (align != alignEvil) || !mayAtk || !mayBeAtk;
+    }
+    return !sel && (invinc || !mayAtk || !mayBeAtk);
 }
 
 inline Category ClassifyMonster(const char* templateName,
@@ -168,8 +211,9 @@ struct Slot {
     uint64_t    respawnAtMs       = 0;
     uint64_t    spawnedAtMs       = 0;
     uint32_t    respawnCount      = 0;
-    bool        needsWakeCheck    = false;  // post-spawn wake-guard for job_startup_reveal.skrit templates
+    bool        needsWakeCheck    = false;  // initial strict post-spawn wake-guard window
     bool        wokeStartupReveal = false;
+    uint8_t     wakeFixCount      = 0;      // rate-limits wake-heal logs across frustum re-entries
 };
 
 struct Stats {
@@ -256,7 +300,7 @@ public:
         // 4. Create new slot (subject to anti-runaway global and per-node caps).
         Pos  homePos    = pos;
         Quat homeOrient = orient;
-        if (IsShadowjumperTemplate(tplLower) && IsClockroomFloorNode(pos.node)) {
+        if (IsShadowjumperTemplate(tplLower) && IsClockroomBossArenaNode(pos.node)) {
             // Anchor Shadowjumper to his canonical map spawn point even if first seen mid-chase.
             homePos    = CanonicalShadowjumperPos();
             homeOrient = CanonicalShadowjumperOrient();
@@ -302,6 +346,7 @@ public:
         s.respawnAtMs       = nowMs + delay;
         s.needsWakeCheck    = false;
         s.wokeStartupReveal = false;
+        s.wakeFixCount      = 0;
         ++totalDeaths_;
         return true;
     }
@@ -393,6 +438,7 @@ public:
         s.respawnAtMs       = 0;
         s.needsWakeCheck    = true;
         s.wokeStartupReveal = false;
+        s.wakeFixCount      = 0;
         ++s.respawnCount;
         goidIndex_[newGoid] = idx;
         ++totalRespawns_;
@@ -400,7 +446,10 @@ public:
     }
 
     void MarkWokeStartupReveal(size_t idx) {
-        if (idx < slots_.size()) slots_[idx].wokeStartupReveal = true;
+        if (idx < slots_.size()) {
+            slots_[idx].wokeStartupReveal = true;
+            if (slots_[idx].wakeFixCount < 255u) ++slots_[idx].wakeFixCount;
+        }
     }
 
     void ClearWakeCheck(size_t idx) {

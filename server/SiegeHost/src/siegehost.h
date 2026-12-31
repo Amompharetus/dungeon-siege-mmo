@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.61"
+#define SIEGEHOST_VERSION "1.5.62"
 
 enum class Role { None, Server, Client };
 
@@ -80,6 +80,13 @@ struct Config {
     int   gamepadShowHints   = 1;
     // [CharacterAbilities] (1.5.45 - configurable keyboard hotkeys; "Off"/"None" unbinds a slot)
     std::string abilityKeys[4] = { "Q", "W", "E", "R" };
+    // [HolidayEvent] (1.5.50 - seasonal 7-day Holiday Presents event, server-only)
+    int holidayEventEnabled    = 1;
+    int holidayNormalChancePct = 2;
+    int holidayBossChancePct   = 10;
+    int holidayPowerPct        = 10;
+    int holidayPowerFlat       = 4;
+    int holidayPowerMax        = 15;
     // [Respawn] (1.5.56+ - server-side monster & container/chest respawn timer between world resets)
     int         respawnEnabled           = 1;
     int         respawnNormalSeconds     = 1800;  // 30 minutes
@@ -89,7 +96,7 @@ struct Config {
     float       respawnMinPlayerDist     = 22.0f; // meters
     std::string respawnBossTemplates     = "chicken_white_super,chicken_red_super,colonel_norick";
     std::string respawnExcludeTemplates;
-    // [Headless] (1.5.60 - server-only headless 3D render suppression & frame pacer)
+    // [Headless] (1.5.60 - server-only 3D render suppression & 60 FPS frame pacer)
     int         headlessEnabled          = 1;
     int         headlessRenderSkip       = 1;
     int         headlessRenderIntervalMs = 5000;

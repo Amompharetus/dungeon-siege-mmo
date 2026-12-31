@@ -562,35 +562,39 @@ void UpdateTrackedContainers(void* godb, uint64_t nowMs) {
     }
 }
 
-// 1.5.58: Wake freshly respawned monsters that use job_startup_reveal.skrit (JAT_STARTUP == 29).
-// Without this, two vanilla DS1 issues break respawned reveal monsters (Clockwork Golems, Air
+// 1.5.58 / 1.5.62: Wake respawned monsters that use job_startup_reveal.skrit (JAT_STARTUP == 29).
+// Without this, three vanilla DS1 behaviors break respawned reveal monsters (Clockwork Golems, Air
 // Elementals, Scorpiots, Wraiths, Drakes, Furies, Dragon, Lost Queen, Droogs, Seck, etc.):
 //   1. If an ally spots a player and sends WE_ALERT_ENEMY_SPOTTED, brain_hero.skrit clears
 //      JQ_ACTION with RSGuard(QP_CLEAR) before Wakeup$ runs, leaving the monster permanently
 //      stuck with sel=0, invinc=1, mayAtk=0, mayBeAtk=0 while wandering passively via job_fidget.
 //   2. Templates with ?activate=true stay sleeping/neutral forever because the one-shot map
 //      activation trigger already fired on Run #1.
-// Because every tracked slot was ALREADY awake, AA_EVIL, selectable, and non-invincible when first
-// seen, canceling JAT_STARTUP and restoring combat-ready state on freshly respawned clones is safe
-// and never interferes with untouched original quest/NIS actors.
+//   3. If a freshly spawned monster briefly leaves the active frustum while running JAT_STARTUP,
+//      GoMind::HandleMessage (0x005DC4F1, WE_LEFT_WORLD) sets mind[0x15] |= 0x01 and clears
+//      JQ_ACTION (frontJat -> 0). When a player later re-enters the frustum (even minutes later),
+//      GoMind (0x005DD221) re-launches JAT_STARTUP, re-arming sel=0/inv=1/atk=0/0!
+// Clearing mind[0x15] bit 0 and continuously guarding all AliveRespawned monsters against the
+// exact startup-reveal signature eliminates all three permanently without interfering with
+// Shadowjumper's heal shield (sel=1), Water Elemental hide (sel=1), Freeze (sel=1), or Charm.
 void WakeRespawnedMonsters(void* godb, uint64_t nowMs) {
     const size_t n = g_mgr.Slots().size();
     for (size_t i = 0; i < n; ++i) {
         const respawn::Slot& s = g_mgr.Slots()[i];
-        if (s.state != respawn::SlotState::AliveRespawned || !s.needsWakeCheck) continue;
+        if (s.state != respawn::SlotState::AliveRespawned) continue;
         if (s.liveGoid == 0) {
-            g_mgr.ClearWakeCheck(i);
+            if (s.needsWakeCheck) g_mgr.ClearWakeCheck(i);
             continue;
         }
         uint64_t ageMs = (nowMs >= s.spawnedAtMs) ? (nowMs - s.spawnedAtMs) : 0;
         void* go = GoDb_FindGo(godb, s.liveGoid);
         if (!go || !MemReadable(go, 0x9C)) {
-            if (ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
+            if (s.needsWakeCheck && ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
             continue;
         }
         if ((*((const BYTE*)go + 0x96) & 8) != 0 || !Go_IsActor(go) ||
             Go_GetLifeState(go) != kLifeAliveConsc) {
-            g_mgr.ClearWakeCheck(i);
+            if (s.needsWakeCheck) g_mgr.ClearWakeCheck(i);
             continue;
         }
 
@@ -600,21 +604,35 @@ void WakeRespawnedMonsters(void* godb, uint64_t nowMs) {
         if (!actor || !MemReadable(actor, 0x58) ||
             !aspect || !MemReadable(aspect, 0xB8) ||
             !mind || !MemReadable(mind, 0x60)) {
-            if (ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
+            if (s.needsWakeCheck && ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
             continue;
         }
 
-        int  frontJat = GoMind_GetFrontActionJat(mind);
-        bool vis      = GoAspect_GetIsVisible(aspect);
-        bool sel      = GoAspect_GetIsSelectable(aspect);
-        bool invinc   = GoAspect_GetIsInvincible(aspect);
-        int  align    = GoActor_GetAlignment(actor);
-        bool mayAtk   = GoMind_GetMayAttack(mind);
-        bool mayBeAtk = GoMind_GetMayBeAttacked(mind);
+        // Never interfere with player-charmed monsters (spell_charm sets alignment=AA_GOOD).
+        if (GoActor_HasGenericState(actor, "charmed")) {
+            if (s.needsWakeCheck && ageMs >= respawn::kWakeCheckWindowMs) g_mgr.ClearWakeCheck(i);
+            continue;
+        }
 
-        bool needsFix = (frontJat == kJatStartup) || !vis || !sel || invinc ||
-                        (align != kAlignEvil) || !mayAtk || !mayBeAtk;
-        if (needsFix) {
+        int  frontJat       = GoMind_GetFrontActionJat(mind);
+        BYTE mindFlags15    = *((const BYTE*)mind + 0x15);
+        bool pendingStartup = (mindFlags15 & 0x01u) != 0;
+        bool vis            = GoAspect_GetIsVisible(aspect);
+        bool sel            = GoAspect_GetIsSelectable(aspect);
+        bool invinc         = GoAspect_GetIsInvincible(aspect);
+        int  align          = GoActor_GetAlignment(actor);
+        bool mayAtk         = GoMind_GetMayAttack(mind);
+        bool mayBeAtk       = GoMind_GetMayBeAttacked(mind);
+
+        bool needsCombatFix = respawn::ShouldFixStartupReveal(
+            s.needsWakeCheck, frontJat, false, vis, sel, invinc, align, mayAtk, mayBeAtk,
+            kJatStartup, kAlignEvil);
+
+        if (pendingStartup) {
+            *((BYTE*)mind + 0x15) = (BYTE)(mindFlags15 & ~0x01u);
+        }
+
+        if (needsCombatFix) {
             if (frontJat == kJatStartup) {
                 void* frontJob = GoMind_GetFrontJob(mind, kJobQAction);
                 if (frontJob && MemReadable(frontJob, 0x20)) {
@@ -640,19 +658,21 @@ void WakeRespawnedMonsters(void* godb, uint64_t nowMs) {
             GoMind_SetActorAutoFidgets(mind, true);
             GoMind_ResetSensors(mind);
             GoMind_ReqResetSensorsSelfAndVisible(mind);
+        }
 
-            if (!s.wokeStartupReveal) {
+        if (needsCombatFix || pendingStartup) {
+            if (s.wakeFixCount < 3) {
                 g_mgr.MarkWokeStartupReveal(i);
-                Log("Respawn: woke startup-reveal monster slot=%u '%s' goid=0x%08lX (jat=%d vis=%d sel=%d inv=%d align=%d atk=%d/%d)",
+                Log("Respawn: woke startup-reveal monster slot=%u '%s' goid=0x%08lX (jat=%d mind15=0x%02X vis=%d sel=%d inv=%d align=%d atk=%d/%d fix=#%u)",
                     (unsigned)i, s.templateName.c_str(), (unsigned long)s.liveGoid,
-                    frontJat, vis ? 1 : 0, sel ? 1 : 0, invinc ? 1 : 0, align,
-                    mayAtk ? 1 : 0, mayBeAtk ? 1 : 0);
+                    frontJat, (unsigned)mindFlags15, vis ? 1 : 0, sel ? 1 : 0, invinc ? 1 : 0, align,
+                    mayAtk ? 1 : 0, mayBeAtk ? 1 : 0, (unsigned)g_mgr.Slots()[i].wakeFixCount);
             }
-        } else if (ageMs >= respawn::kWakeCheckMinMs) {
+        } else if (s.needsWakeCheck && ageMs >= respawn::kWakeCheckMinMs) {
             g_mgr.ClearWakeCheck(i);
         }
 
-        if (ageMs >= respawn::kWakeCheckWindowMs) {
+        if (s.needsWakeCheck && ageMs >= respawn::kWakeCheckWindowMs) {
             g_mgr.ClearWakeCheck(i);
         }
     }
@@ -730,9 +750,10 @@ void ProcessDueRespawns(void* godb, uint64_t nowMs) {
     uint32_t invalidGoid = *(uint32_t*)0x007ADC88;
 
     // 1. Due monster respawns
-    // Shadowjumper in a9_r3_clockroom stays queued until an alive real player enters the boss ramp
-    // (0x33BB9AD9) or lower arena floor (0xFB29A2C7 / 0x553A0FB2 / 0x66FB9782 / 0x23135DFB), mirroring
-    // Run #1 so he never blasts players walking along the upper catwalk ring (y ~= 4.51).
+    // Shadowjumper in a9_r3_clockroom stays queued until an alive real player actually steps onto
+    // the lower arena floor (0xFB29A2C7 / 0x553A0FB2 / 0x66FB9782 / 0x23135DFB in .gas, stored
+    // byte-swapped in memory), excluding the upper catwalk ring AND stair ramp 0x33BB9AD9 so he
+    // never aggros or blasts players clearing the upper catwalk during a reclear.
     auto candidates = g_mgr.CollectSpawnCandidates(
         nowMs,
         [realFrustumMask](uint32_t node) { return IsNodeLoadedForRealPlayers(node, realFrustumMask); },
@@ -741,7 +762,7 @@ void ProcessDueRespawns(void* godb, uint64_t nowMs) {
         [&](const respawn::Slot& s) {
             if (respawn::IsShadowjumperTemplate(s.templateLower) &&
                 respawn::IsClockroomFloorNode(s.homePos.node)) {
-                if (!respawn::AnyPlayerInClockroomBossArena(s_alivePlayerNodes)) return false;
+                if (!respawn::AnyPlayerOnClockroomFloor(s_alivePlayerNodes)) return false;
                 return !IsAnyRealPlayerTooClose(s.homePos, s_players, respawn::kShadowjumperMinDist);
             }
             return !IsAnyRealPlayerTooClose(s.homePos, s_players, g_minPlayerDist);
