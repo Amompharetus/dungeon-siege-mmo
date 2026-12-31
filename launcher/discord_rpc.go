@@ -1,8 +1,9 @@
 // Discord Rich Presence client for SiegeLauncher — native Go implementation talking directly to
 // Discord's local IPC named pipe (\\.\pipe\discord-ipc-0..9 on Windows, Unix socket elsewhere).
 //
-// Zero external dependencies, zero background logon tasks, zero PowerShell: runs only while
-// DSLOA.exe is open and clears presence immediately on exit or crash.
+// Zero external dependencies, zero background logon tasks, zero PowerShell: shows "Launcher"
+// while the GUI launcher is open, switches seamlessly to in-game character/realm details while
+// DSLOA.exe is running, and clears presence immediately when the launcher exits.
 
 package main
 
@@ -20,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -681,6 +683,21 @@ func truncateRunes(s string, maxLen int) string {
 	return string(r[:maxLen-1]) + "…"
 }
 
+func buildLauncherDiscordActivity(started time.Time) *discordActivity {
+	return &discordActivity{
+		Details:    "Launcher",
+		Timestamps: &discordTimestamps{Start: started.Unix()},
+		Assets: &discordAssets{
+			LargeImage: discordLargeImage,
+			LargeText:  "Dungeon Siege: Legends of Aranna MMO",
+		},
+		Buttons: []discordButton{
+			{Label: "Play Dungeon Siege MMO", URL: discordWebsiteURL},
+			{Label: "Join the community", URL: discordInviteURL},
+		},
+	}
+}
+
 func buildDiscordActivity(started time.Time, phase string, ch localCharInfo, serverID, realmName string, players, maxPlayers int) *discordActivity {
 	_ = serverID
 	details := phase
@@ -795,47 +812,148 @@ func fetchRealmCount(serverID, fallbackName string, fallbackPlayers, fallbackMax
 	return fallbackName, fallbackPlayers, fallbackMax
 }
 
-// startDiscordPresence runs Discord Rich Presence in a background goroutine for the lifetime of
-// DSLOA.exe. Calling the returned stop function clears presence and closes the IPC pipe.
-func startDiscordPresence(cfg discordPresenceConfig) func() {
+// discordPresenceManager maintains a single Discord IPC connection for the lifetime of the
+// launcher. When idle on the launcher it advertises "Launcher" (overriding generic process
+// detection without showing a realm); when EnterGame is called it seamlessly switches to full
+// in-game character/realm details, and returns to "Launcher" on LeaveGame.
+type discordPresenceManager struct {
+	mu              sync.Mutex
+	inGame          bool
+	gameCfg         discordPresenceConfig
+	launcherStarted time.Time
+	gen             uint64
+
+	wakeCh  chan struct{}
+	stopCh  chan struct{}
+	doneCh  chan struct{}
+	stopped int32
+}
+
+func startLauncherDiscordPresence() *discordPresenceManager {
 	if !discordPresenceEnabled() {
-		return func() {}
+		return nil
 	}
-	stopCh := make(chan struct{})
-	doneCh := make(chan struct{})
+	m := &discordPresenceManager{
+		launcherStarted: time.Now(),
+		wakeCh:          make(chan struct{}, 1),
+		stopCh:          make(chan struct{}),
+		doneCh:          make(chan struct{}),
+	}
+	go m.loop()
+	return m
+}
 
-	go func() {
-		defer close(doneCh)
-		var ipc discordIPC
-		defer func() {
-			if ipc.pipe != nil {
-				_ = ipc.setActivity(os.Getpid(), nil, 1*time.Second)
-				ipc.close()
-				logf("discord: presence cleared")
-			}
-		}()
+func (m *discordPresenceManager) wake() {
+	if m == nil {
+		return
+	}
+	select {
+	case m.wakeCh <- struct{}{}:
+	default:
+	}
+}
 
-		saveDir := filepath.Join(cfg.ProfileDir, "Save")
-		prefsPath := filepath.Join(cfg.ProfileDir, "prefs.gas")
-		logPath := filepath.Join(cfg.GameDir, "SiegeHostLogs", fmt.Sprintf("SiegeHost_%d.log", cfg.GamePID))
-		var cache saveFileCache
+func (m *discordPresenceManager) EnterGame(cfg discordPresenceConfig) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.inGame = true
+	m.gameCfg = cfg
+	m.gen++
+	m.mu.Unlock()
+	m.wake()
+}
 
-		realmName := cfg.RealmName
-		players := cfg.Players
-		maxPlayers := cfg.MaxPlayers
-		if players < 1 && maxPlayers > 0 {
-			players = 1 // we just started playing
+func (m *discordPresenceManager) LeaveGame() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if !m.inGame {
+		m.mu.Unlock()
+		return
+	}
+	m.inGame = false
+	m.gameCfg = discordPresenceConfig{}
+	m.launcherStarted = time.Now()
+	m.gen++
+	m.mu.Unlock()
+	m.wake()
+}
+
+func (m *discordPresenceManager) Stop() {
+	if m == nil {
+		return
+	}
+	if atomic.CompareAndSwapInt32(&m.stopped, 0, 1) {
+		close(m.stopCh)
+		select {
+		case <-m.doneCh:
+		case <-time.After(1500 * time.Millisecond):
 		}
-		lastRealmCheck := time.Now()
-		nextConnectAttempt := time.Time{}
-		lastSent := ""
-		crashedCleared := false
+	}
+}
 
-		tick := time.NewTicker(5 * time.Second)
-		defer tick.Stop()
+func (m *discordPresenceManager) snapshot() (inGame bool, cfg discordPresenceConfig, launcherStarted time.Time, gen uint64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.inGame, m.gameCfg, m.launcherStarted, m.gen
+}
 
-		update := func() {
-			now := time.Now()
+func (m *discordPresenceManager) loop() {
+	defer close(m.doneCh)
+	var ipc discordIPC
+	defer func() {
+		if ipc.pipe != nil {
+			_ = ipc.setActivity(os.Getpid(), nil, 1*time.Second)
+			ipc.close()
+			logf("discord: presence cleared")
+		}
+	}()
+
+	var (
+		lastGen            uint64
+		saveDir            string
+		prefsPath          string
+		logPath            string
+		cache              saveFileCache
+		realmName          string
+		players            int
+		maxPlayers         int
+		lastRealmCheck     time.Time
+		nextConnectAttempt time.Time
+		lastSent           string
+		crashedCleared     bool
+	)
+
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+
+	update := func() {
+		now := time.Now()
+		inGame, cfg, launcherStarted, gen := m.snapshot()
+		if gen != lastGen {
+			lastGen = gen
+			cache = saveFileCache{}
+			crashedCleared = false
+			nextConnectAttempt = time.Time{}
+			if inGame {
+				saveDir = filepath.Join(cfg.ProfileDir, "Save")
+				prefsPath = filepath.Join(cfg.ProfileDir, "prefs.gas")
+				logPath = filepath.Join(cfg.GameDir, "SiegeHostLogs", fmt.Sprintf("SiegeHost_%d.log", cfg.GamePID))
+				realmName = cfg.RealmName
+				players = cfg.Players
+				maxPlayers = cfg.MaxPlayers
+				if players < 1 && maxPlayers > 0 {
+					players = 1 // we just started playing
+				}
+				lastRealmCheck = now
+			}
+		}
+
+		var act *discordActivity
+		if inGame {
 			phase, crashed := readGamePhase(logPath, now)
 			if crashed {
 				if !crashedCleared && ipc.pipe != nil {
@@ -848,60 +966,77 @@ func startDiscordPresence(cfg discordPresenceConfig) func() {
 			}
 			crashedCleared = false
 
-			if ipc.pipe == nil {
-				if now.Before(nextConnectAttempt) {
-					return
-				}
-				idx, user, err := ipc.connect(discordClientID)
-				if err != nil {
-					nextConnectAttempt = now.Add(30 * time.Second)
-					return
-				}
-				logf("discord: connected (discord-ipc-%d, user=%s)", idx, user)
-				lastSent = ""
-			}
-
 			if now.Sub(lastRealmCheck) >= 60*time.Second {
 				lastRealmCheck = now
 				realmName, players, maxPlayers = fetchRealmCount(cfg.ServerID, realmName, players, maxPlayers)
 			}
-
 			ch := cache.read(saveDir, prefsPath)
-			act := buildDiscordActivity(cfg.Started, phase, ch, cfg.ServerID, realmName, players, maxPlayers)
-			raw, _ := json.Marshal(act)
-			if string(raw) == lastSent {
+			act = buildDiscordActivity(cfg.Started, phase, ch, cfg.ServerID, realmName, players, maxPlayers)
+		} else {
+			act = buildLauncherDiscordActivity(launcherStarted)
+		}
+
+		if ipc.pipe == nil {
+			if now.Before(nextConnectAttempt) {
 				return
 			}
-			if err := ipc.setActivity(os.Getpid(), act, 2*time.Second); err != nil {
-				logf("discord: update failed (%v), will reconnect", err)
-				ipc.close()
-				lastSent = ""
-				nextConnectAttempt = now.Add(15 * time.Second)
+			idx, user, err := ipc.connect(discordClientID)
+			if err != nil {
+				nextConnectAttempt = now.Add(30 * time.Second)
 				return
 			}
-			lastSent = string(raw)
+			logf("discord: connected (discord-ipc-%d, user=%s)", idx, user)
+			lastSent = ""
+		}
+
+		raw, _ := json.Marshal(act)
+		if string(raw) == lastSent {
+			return
+		}
+		if err := ipc.setActivity(os.Getpid(), act, 2*time.Second); err != nil {
+			logf("discord: update failed (%v), will reconnect", err)
+			ipc.close()
+			lastSent = ""
+			nextConnectAttempt = now.Add(15 * time.Second)
+			return
+		}
+		lastSent = string(raw)
+		if act.State != "" {
 			logf("discord: %s | %s", act.Details, act.State)
-		}
-
-		update()
-		for {
-			select {
-			case <-stopCh:
-				return
-			case <-tick.C:
-				update()
-			}
-		}
-	}()
-
-	var stopped int32
-	return func() {
-		if atomic.CompareAndSwapInt32(&stopped, 0, 1) {
-			close(stopCh)
-			select {
-			case <-doneCh:
-			case <-time.After(1500 * time.Millisecond):
-			}
+		} else {
+			logf("discord: %s", act.Details)
 		}
 	}
+
+	update()
+	for {
+		select {
+		case <-m.stopCh:
+			return
+		case <-m.wakeCh:
+			update()
+		case <-tick.C:
+			update()
+		}
+	}
+}
+
+// startDiscordPresence runs Discord Rich Presence in a background goroutine for the lifetime of
+// DSLOA.exe (used by legacy CLI flow). Calling the returned stop function clears presence and
+// closes the IPC pipe.
+func startDiscordPresence(cfg discordPresenceConfig) func() {
+	if !discordPresenceEnabled() {
+		return func() {}
+	}
+	m := &discordPresenceManager{
+		inGame:          true,
+		gameCfg:         cfg,
+		launcherStarted: cfg.Started,
+		gen:             1,
+		wakeCh:          make(chan struct{}, 1),
+		stopCh:          make(chan struct{}),
+		doneCh:          make(chan struct{}),
+	}
+	go m.loop()
+	return m.Stop
 }

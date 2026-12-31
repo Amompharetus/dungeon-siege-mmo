@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -103,6 +104,12 @@ type guiApp struct {
 
 	// Recent log messages
 	logs []string
+
+	// Persistent Discord Rich Presence controller ("Launcher" while idle, realm/char while in-game)
+	presence *discordPresenceManager
+
+	// Flips true as soon as the WebView2 or browser UI successfully fetches /api/state
+	uiLoaded atomic.Bool
 }
 
 type cachedAsset struct {
@@ -635,6 +642,9 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func (a *guiApp) handleGetState(w http.ResponseWriter, r *http.Request) {
+	if a.uiLoaded.CompareAndSwap(false, true) {
+		logf("gui: UI connected from %s (%s)", r.RemoteAddr, r.UserAgent())
+	}
 	writeJSON(w, http.StatusOK, a.snapshot())
 }
 
@@ -1448,7 +1458,7 @@ func (a *guiApp) launchGame(sv serverStatusItem, joinCode string) {
 	go func() { done <- cmd.Wait() }()
 
 	initPlayers, _ := strconv.Atoi(strings.TrimSpace(sv.Game["players"]))
-	stopPresence := startDiscordPresence(discordPresenceConfig{
+	presenceCfg := discordPresenceConfig{
 		GamePID:    cmd.Process.Pid,
 		GameDir:    gameDir,
 		ProfileDir: profile,
@@ -1457,7 +1467,14 @@ func (a *guiApp) launchGame(sv serverStatusItem, joinCode string) {
 		Players:    initPlayers,
 		MaxPlayers: sv.MaxPlayers,
 		Started:    started,
-	})
+	}
+	var stopPresence func()
+	if a.presence != nil {
+		a.presence.EnterGame(presenceCfg)
+		stopPresence = a.presence.LeaveGame
+	} else {
+		stopPresence = startDiscordPresence(presenceCfg)
+	}
 	defer stopPresence()
 
 	a.setProgress("playing", fmt.Sprintf("Playing on %s. Backing up every %d min (keep launcher open).", sv.Name, settings.SyncMinutes), 0, 0)
@@ -1876,8 +1893,12 @@ func runGUI() error {
 
 	go app.startupSequence()
 
+	app.presence = startLauncherDiscordPresence()
+	defer app.presence.Stop()
+
 	uiURL := fmt.Sprintf("http://%s/", ln.Addr().String())
 	err = runNativeWindow(uiURL, app)
+	app.presence.Stop()
 	app.leaveChatroom()
 	app.sendLauncherOffline()
 	return err

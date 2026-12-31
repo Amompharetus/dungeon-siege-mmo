@@ -4,6 +4,8 @@ package main
 
 import "fmt"
 
+func ensureConsoleForCLI() {}
+
 func showNativeErrorBox(title, msg string) {
 	fmt.Printf("[%s] %s\n", title, msg)
 }

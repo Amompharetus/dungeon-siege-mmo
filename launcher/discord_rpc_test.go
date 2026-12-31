@@ -352,3 +352,54 @@ func TestDiscordPresenceSettingDefault(t *testing.T) {
 		t.Fatalf("DiscordPresence should always be On")
 	}
 }
+
+func TestBuildLauncherDiscordActivity(t *testing.T) {
+	started := time.Unix(1795000000, 0)
+	act := buildLauncherDiscordActivity(started)
+	if act.Details != "Launcher" {
+		t.Fatalf("expected Details=%q, got %q", "Launcher", act.Details)
+	}
+	if act.State != "" {
+		t.Fatalf("expected empty State while in launcher (no realm), got %q", act.State)
+	}
+	if act.Timestamps == nil || act.Timestamps.Start != started.Unix() {
+		t.Fatalf("unexpected timestamps: %+v", act.Timestamps)
+	}
+	if act.Assets == nil || act.Assets.LargeImage != "logo" || act.Assets.LargeText != "Dungeon Siege: Legends of Aranna MMO" {
+		t.Fatalf("unexpected assets: %+v", act.Assets)
+	}
+	if len(act.Buttons) != 2 || act.Buttons[0].URL != discordWebsiteURL || act.Buttons[1].URL != discordInviteURL {
+		t.Fatalf("unexpected buttons: %+v", act.Buttons)
+	}
+}
+
+func TestDiscordPresenceManagerTransitions(t *testing.T) {
+	m := &discordPresenceManager{
+		launcherStarted: time.Unix(1795000000, 0),
+		wakeCh:          make(chan struct{}, 1),
+		stopCh:          make(chan struct{}),
+		doneCh:          make(chan struct{}),
+	}
+
+	inGame, _, _, gen0 := m.snapshot()
+	if inGame || gen0 != 0 {
+		t.Fatalf("initial state mismatch: inGame=%v gen=%d", inGame, gen0)
+	}
+
+	m.EnterGame(discordPresenceConfig{
+		GamePID:   4242,
+		ServerID:  "eu",
+		RealmName: "Central Europe",
+		Started:   time.Unix(1795000100, 0),
+	})
+	inGame, cfg, _, gen1 := m.snapshot()
+	if !inGame || cfg.RealmName != "Central Europe" || gen1 != 1 {
+		t.Fatalf("EnterGame state mismatch: inGame=%v cfg=%+v gen=%d", inGame, cfg, gen1)
+	}
+
+	m.LeaveGame()
+	inGame, cfg, _, gen2 := m.snapshot()
+	if inGame || cfg.RealmName != "" || gen2 != 2 {
+		t.Fatalf("LeaveGame state mismatch: inGame=%v cfg=%+v gen=%d", inGame, cfg, gen2)
+	}
+}

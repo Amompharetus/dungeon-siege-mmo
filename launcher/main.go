@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -58,6 +59,7 @@ var (
 	downloadClient = &http.Client{Timeout: 15 * time.Minute}
 	serverArg      string
 	cliMode        bool
+	browserMode    bool
 	noSelfUpdate   bool
 	cleanupLegacy  bool
 	uiLogHook      func(string)
@@ -90,14 +92,22 @@ func main() {
 			}
 		case "--cli":
 			cliMode = true
+		case "--browser":
+			browserMode = true
 		case "--no-self-update":
 			noSelfUpdate = true
 		case "--cleanup-legacy":
 			cleanupLegacy = true
 		}
 	}
+	if cliMode {
+		ensureConsoleForCLI()
+	}
 	_ = os.MkdirAll(filepath.Join(gameDir, "SiegeHostLogs"), 0o755)
 	logFile, _ = os.OpenFile(filepath.Join(gameDir, "SiegeHostLogs", "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if logFile != nil {
+		log.SetOutput(logFile)
+	}
 	say("==== Dungeon Siege MMO Patch %s ====", version)
 	if !cliMode && handoffLegacyLauncher(exe, gameDir, os.Args[1:]) {
 		os.Exit(0)
