@@ -9,6 +9,7 @@
   let pwConfirmMismatch = false;
   let patchNotesData = { configured: false, notes: [] };
   let activePatchNoteId = '';
+  let latestPatchLabel = '';
   let dmSummary = { unread: {}, total_unread: 0, last: {} };
   let activeDMPeer = '';
   let dmMessages = [];
@@ -134,12 +135,44 @@
     if (id === 'settings-modal') stopHotkeyCapture();
   }
 
+  function extractPatchBadgeLabel(notes) {
+    if (!Array.isArray(notes) || notes.length === 0) return '';
+    for (const n of notes) {
+      const title = String((n && n.title) || '').trim();
+      if (!title) continue;
+      const m = title.match(/\bpatch\s+v?([0-9]+(?:\.[0-9a-zA-Z_-]+)*)/i);
+      if (m) return `Patch ${m[1]}`;
+    }
+    return String((notes[0] && notes[0].title) || '').trim();
+  }
+
+  function updatePatchBadge() {
+    const el = document.getElementById('patch-badge');
+    if (!el) return;
+    const fallback = `Patch ${(state && state.version) || '1.4.6'}`;
+    el.textContent = latestPatchLabel || fallback;
+  }
+
+  async function syncLatestPatchMeta() {
+    try {
+      const data = await api('/api/patchnotes');
+      if (data && Array.isArray(data.notes) && data.notes.length > 0) {
+        patchNotesData = data;
+        const lbl = extractPatchBadgeLabel(data.notes);
+        if (lbl) {
+          latestPatchLabel = lbl;
+          updatePatchBadge();
+        }
+      }
+    } catch (_) {}
+  }
+
   // ==================== RENDER MAIN STATE ====================
   function renderState(st) {
     state = st;
     window.__LAUNCHER_STATE__ = st;
 
-    document.getElementById('patch-badge').textContent = `Patch ${st.version || '1.4.6'}`;
+    updatePatchBadge();
 
     // Folder validity banner
     const folderBanner = document.getElementById('folder-error-banner');
@@ -1005,11 +1038,17 @@
     const btn = document.getElementById('patchnotes-refresh-btn');
     const btnSpan = btn ? btn.querySelector('span') : null;
     const bar = document.getElementById('patchnotes-loading-bar');
+    const listEl = document.getElementById('patchnotes-list');
     const hasNotes = !!(patchNotesData && patchNotesData.notes && patchNotesData.notes.length > 0);
     const showSpin = forceRefresh || !hasNotes;
     const started = Date.now();
 
-    if (!hasNotes) {
+    // Always jump straight to the newest patch when opening or refreshing Patch Notes.
+    activePatchNoteId = '';
+    if (hasNotes) {
+      renderPatchNotesList();
+      if (listEl) listEl.scrollTop = 0;
+    } else {
       document.getElementById('patchnotes-reader').innerHTML =
         `<div class="armory-state-card"><div class="armory-state-title">Loading Patch Notes...</div><div class="armory-state-desc">Syncing patch notes...</div></div>`;
     }
@@ -1025,7 +1064,14 @@
         if (elapsed < 380) await new Promise(r => setTimeout(r, 380 - elapsed));
       }
       patchNotesData = data;
+      const lbl = extractPatchBadgeLabel(data && data.notes);
+      if (lbl) {
+        latestPatchLabel = lbl;
+        updatePatchBadge();
+      }
+      activePatchNoteId = (data && data.notes && data.notes[0] && data.notes[0].id) || '';
       renderPatchNotesList();
+      if (listEl) listEl.scrollTop = 0;
     } catch (e) {
       if (!hasNotes) {
         document.getElementById('patchnotes-reader').innerHTML =
@@ -1691,6 +1737,7 @@
       const st = await api('/api/state');
       renderState(st);
       if (st.logged_in) refreshFriends(true);
+      syncLatestPatchMeta();
     } catch (e) {
       const b = document.getElementById('folder-error-banner');
       b.classList.remove('hidden');

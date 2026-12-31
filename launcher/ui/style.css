@@ -1137,7 +1137,6 @@ html, body {
 .friend-row:hover .friend-name { color: var(--loa-gold-bright); }
 .friend-sub { font-size: 11px; color: var(--loa-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .friend-sub.is-online { color: #56f092; font-weight: 600; }
-.friend-name.is-online { color: #56f092; }
 
 .friend-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
