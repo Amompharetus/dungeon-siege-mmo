@@ -286,6 +286,151 @@ func (a *guiApp) handleSendDM(w http.ResponseWriter, r *http.Request) {
 
 // ==================== PUBLIC CHATROOM (EPHEMERAL) ====================
 
+const chatroomMaxBuffer = 200
+
+var chatroomBgPollInterval = 4 * time.Second
+
+func (a *guiApp) stopChatroomPollerLocked() {
+	a.chatroomPollGen++
+	if a.chatroomPollStop != nil {
+		close(a.chatroomPollStop)
+		a.chatroomPollStop = nil
+	}
+}
+
+func (a *guiApp) startChatroomPollerLocked() {
+	a.stopChatroomPollerLocked()
+	gen := a.chatroomPollGen
+	stopCh := make(chan struct{})
+	a.chatroomPollStop = stopCh
+	interval := chatroomBgPollInterval
+	if interval <= 0 {
+		interval = 4 * time.Second
+	}
+	go func() {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopCh:
+				return
+			case <-t.C:
+				a.pollChatroomRemote(gen)
+			}
+		}
+	}()
+}
+
+func (a *guiApp) appendChatroomBufferLocked(incoming []launcherChatroomMsg) []launcherChatroomMsg {
+	if len(incoming) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(a.chatroomBuffer))
+	for _, m := range a.chatroomBuffer {
+		seen[m.ID] = true
+	}
+	var added []launcherChatroomMsg
+	for _, m := range incoming {
+		if m.ID <= 0 || seen[m.ID] {
+			continue
+		}
+		seen[m.ID] = true
+		a.chatroomBuffer = append(a.chatroomBuffer, m)
+		added = append(added, m)
+		if m.ID > a.chatroomLastID {
+			a.chatroomLastID = m.ID
+		}
+	}
+	if len(a.chatroomBuffer) > chatroomMaxBuffer {
+		a.chatroomBuffer = a.chatroomBuffer[len(a.chatroomBuffer)-chatroomMaxBuffer:]
+	}
+	return added
+}
+
+// pollChatroomRemote heartbeats our chatroom membership and buffers any new messages from the
+// portal in Go (immune to WebView2/Chromium background JS throttling while minimized or in-game).
+// If gen > 0, it stops cleanly if chatroomPollGen has moved on.
+func (a *guiApp) pollChatroomRemote(gen uint64) (bool, int, error) {
+	a.chatroomMu.Lock()
+	if !a.chatroomJoined || (gen != 0 && a.chatroomPollGen != gen) {
+		cnt := a.chatroomOpenCount
+		a.chatroomMu.Unlock()
+		return false, cnt, nil
+	}
+	afterID := a.chatroomLastID
+	a.chatroomMu.Unlock()
+
+	tok := strings.TrimSpace(settings.Token)
+	if tok == "" || strings.TrimSpace(settings.Account) == "" {
+		return false, 0, nil
+	}
+
+	q := ""
+	if afterID > 0 {
+		q = "?after=" + strconv.FormatInt(afterID, 10)
+	}
+	var res struct {
+		Joined    bool                  `json:"joined"`
+		OpenCount int                   `json:"open_count"`
+		Messages  []launcherChatroomMsg `json:"messages"`
+	}
+	err := getJSON("/api/chatroom/poll"+q, tok, &res)
+	if err != nil {
+		return true, 0, err
+	}
+
+	// If the server pruned our member entry (e.g., PC sleep or brief network drop > 15s),
+	// transparently re-join so a minimized chatroom never silently stops receiving messages.
+	if !res.Joined {
+		var rj struct {
+			Joined    bool  `json:"joined"`
+			SinceID   int64 `json:"since_id"`
+			OpenCount int   `json:"open_count"`
+		}
+		if rerr := postJSON("/api/chatroom/join", tok, nil, &rj); rerr == nil && rj.Joined {
+			res.Joined = true
+			res.OpenCount = rj.OpenCount
+			a.chatroomMu.Lock()
+			if a.chatroomJoined && (gen == 0 || a.chatroomPollGen == gen) {
+				if rj.SinceID > a.chatroomLastID {
+					a.chatroomLastID = rj.SinceID
+				}
+				changed := a.chatroomOpenCount != rj.OpenCount
+				a.chatroomOpenCount = rj.OpenCount
+				a.chatroomMu.Unlock()
+				if changed {
+					a.broadcast("state", a.snapshot())
+				}
+				return true, rj.OpenCount, nil
+			}
+			a.chatroomMu.Unlock()
+		}
+	}
+
+	a.chatroomMu.Lock()
+	if !a.chatroomJoined || (gen != 0 && a.chatroomPollGen != gen) {
+		cnt := a.chatroomOpenCount
+		a.chatroomMu.Unlock()
+		return false, cnt, nil
+	}
+	changed := a.chatroomOpenCount != res.OpenCount
+	a.chatroomOpenCount = res.OpenCount
+	added := a.appendChatroomBufferLocked(res.Messages)
+	cnt := a.chatroomOpenCount
+	a.chatroomMu.Unlock()
+
+	if changed {
+		a.broadcast("state", a.snapshot())
+	}
+	if len(added) > 0 {
+		a.broadcast("chatroom", map[string]any{
+			"open_count": cnt,
+			"messages":   added,
+		})
+	}
+	return res.Joined, cnt, nil
+}
+
 func (a *guiApp) refreshChatroomStatus() int {
 	var res struct {
 		OpenCount int `json:"open_count"`
@@ -309,8 +454,12 @@ func (a *guiApp) refreshChatroomStatus() int {
 func (a *guiApp) leaveChatroom() int {
 	a.chatroomMu.Lock()
 	wasJoined := a.chatroomJoined
+	a.stopChatroomPollerLocked()
 	a.chatroomJoined = false
-	a.chatroomLocalMsgs = nil // Forget all messages immediately
+	a.chatroomSinceID = 0
+	a.chatroomLastID = 0
+	a.chatroomBuffer = nil    // Forget all messages immediately
+	a.chatroomLocalMsgs = nil // Forget all local preview messages immediately
 	a.chatroomMu.Unlock()
 
 	if wasJoined && settings.Token != "" {
@@ -342,6 +491,8 @@ func (a *guiApp) handleChatroomJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.chatroomMu.Lock()
+	a.stopChatroomPollerLocked()
+	a.chatroomBuffer = nil    // Always start fresh with zero prior messages
 	a.chatroomLocalMsgs = nil // Always start fresh with zero prior messages
 	a.chatroomMu.Unlock()
 
@@ -354,7 +505,10 @@ func (a *guiApp) handleChatroomJoin(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		a.chatroomMu.Lock()
 		a.chatroomJoined = true
+		a.chatroomSinceID = res.SinceID
+		a.chatroomLastID = res.SinceID
 		a.chatroomOpenCount = res.OpenCount
+		a.startChatroomPollerLocked()
 		a.chatroomMu.Unlock()
 		a.broadcast("state", a.snapshot())
 		writeJSON(w, http.StatusOK, res)
@@ -365,6 +519,8 @@ func (a *guiApp) handleChatroomJoin(w http.ResponseWriter, r *http.Request) {
 		a.chatroomJoined = true
 		a.chatroomOpenCount = 1
 		sinceID := a.chatroomLocalID
+		a.chatroomSinceID = sinceID
+		a.chatroomLastID = sinceID
 		a.chatroomMu.Unlock()
 		a.broadcast("state", a.snapshot())
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -396,37 +552,35 @@ func (a *guiApp) handleChatroomPoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Sign in first."})
 		return
 	}
-	after := strings.TrimSpace(r.URL.Query().Get("after"))
-	q := ""
-	if after != "" {
-		q = "?after=" + url.QueryEscape(after)
+	var afterID int64
+	if raw := strings.TrimSpace(r.URL.Query().Get("after")); raw != "" {
+		if parsed, perr := strconv.ParseInt(raw, 10, 64); perr == nil && parsed > 0 {
+			afterID = parsed
+		}
 	}
-	var res struct {
-		Joined    bool                  `json:"joined"`
-		OpenCount int                   `json:"open_count"`
-		Messages  []launcherChatroomMsg `json:"messages"`
-	}
-	err := getJSON("/api/chatroom/poll"+q, settings.Token, &res)
+
+	_, _, err := a.pollChatroomRemote(0)
 	if err == nil {
-		if res.Messages == nil {
-			res.Messages = []launcherChatroomMsg{}
-		}
 		a.chatroomMu.Lock()
-		changed := a.chatroomOpenCount != res.OpenCount
-		a.chatroomOpenCount = res.OpenCount
-		a.chatroomJoined = res.Joined
-		a.chatroomMu.Unlock()
-		if changed {
-			a.broadcast("state", a.snapshot())
+		joined := a.chatroomJoined
+		cnt := a.chatroomOpenCount
+		out := make([]launcherChatroomMsg, 0, len(a.chatroomBuffer))
+		if joined {
+			for _, m := range a.chatroomBuffer {
+				if m.ID > afterID {
+					out = append(out, m)
+				}
+			}
 		}
-		writeJSON(w, http.StatusOK, res)
+		a.chatroomMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"joined":     joined,
+			"open_count": cnt,
+			"messages":   out,
+		})
 		return
 	}
 	if isPortalNotFound(err) {
-		var afterID int64
-		if parsed, perr := strconv.ParseInt(after, 10, 64); perr == nil && parsed > 0 {
-			afterID = parsed
-		}
 		a.chatroomMu.Lock()
 		joined := a.chatroomJoined
 		out := make([]launcherChatroomMsg, 0, len(a.chatroomLocalMsgs))
@@ -477,9 +631,30 @@ func (a *guiApp) handleChatroomSend(w http.ResponseWriter, r *http.Request) {
 		OpenCount int                 `json:"open_count"`
 	}
 	err := postJSON("/api/chatroom/send", settings.Token, map[string]string{"text": text}, &res)
+	// If the portal pruned membership after a brief network drop while our UI is still joined,
+	// transparently re-join and retry the send once.
+	var aeRetry *apiError
+	if errors.As(err, &aeRetry) && aeRetry.Code == http.StatusForbidden {
+		a.chatroomMu.Lock()
+		stillJoined := a.chatroomJoined
+		a.chatroomMu.Unlock()
+		if stillJoined {
+			var rj struct {
+				Joined    bool  `json:"joined"`
+				SinceID   int64 `json:"since_id"`
+				OpenCount int   `json:"open_count"`
+			}
+			if rerr := postJSON("/api/chatroom/join", settings.Token, nil, &rj); rerr == nil && rj.Joined {
+				err = postJSON("/api/chatroom/send", settings.Token, map[string]string{"text": text}, &res)
+			}
+		}
+	}
 	if err == nil {
 		a.chatroomMu.Lock()
 		a.chatroomOpenCount = res.OpenCount
+		if res.Message.ID > 0 {
+			a.appendChatroomBufferLocked([]launcherChatroomMsg{res.Message})
+		}
 		a.chatroomMu.Unlock()
 		writeJSON(w, http.StatusOK, res)
 		return

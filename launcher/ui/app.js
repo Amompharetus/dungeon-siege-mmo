@@ -729,6 +729,15 @@
   }
 
   // ==================== PUBLIC CHATROOM (EPHEMERAL) ====================
+  function scrollChatroomToBottom() {
+    const box = document.getElementById('chatroom-messages');
+    if (!box) return;
+    box.scrollTop = box.scrollHeight;
+    requestAnimationFrame(() => {
+      box.scrollTop = box.scrollHeight;
+    });
+  }
+
   function renderChatroomMessages() {
     const box = document.getElementById('chatroom-messages');
     if (!box) return;
@@ -749,7 +758,27 @@
         </div>
       `;
     }).join('');
-    box.scrollTop = box.scrollHeight;
+    scrollChatroomToBottom();
+  }
+
+  function ingestChatroomMessages(incoming) {
+    if (!chatroomOpen || !Array.isArray(incoming) || incoming.length === 0) return;
+    const seen = new Set(chatroomMessages.map(m => m.id));
+    let added = 0;
+    for (const m of incoming) {
+      if (!seen.has(m.id)) {
+        chatroomMessages.push(m);
+        added++;
+        if (m.id > chatroomLastID) chatroomLastID = m.id;
+      }
+    }
+    if (added > 0) {
+      renderChatroomMessages();
+      if (chatroomMinimized) {
+        chatroomUnread += added;
+        updateChatroomDockUI();
+      }
+    }
   }
 
   async function pollChatroom() {
@@ -759,24 +788,7 @@
       if (!chatroomOpen) return;
       if (typeof res.open_count === 'number') updateChatroomOpenCount(res.open_count);
       const incoming = (res && res.messages) || [];
-      if (incoming.length > 0) {
-        const seen = new Set(chatroomMessages.map(m => m.id));
-        let added = 0;
-        for (const m of incoming) {
-          if (!seen.has(m.id)) {
-            chatroomMessages.push(m);
-            added++;
-            if (m.id > chatroomLastID) chatroomLastID = m.id;
-          }
-        }
-        if (added > 0) {
-          renderChatroomMessages();
-          if (chatroomMinimized) {
-            chatroomUnread += added;
-            updateChatroomDockUI();
-          }
-        }
-      }
+      ingestChatroomMessages(incoming);
     } catch (_) {}
   }
 
@@ -787,9 +799,16 @@
       chatroomMinimized = false;
       chatroomUnread = 0;
       updateChatroomDockUI();
-      renderChatroomMessages();
       openModal('chatroom-modal');
-      setTimeout(() => document.getElementById('chatroom-input').focus(), 40);
+      renderChatroomMessages();
+      scrollChatroomToBottom();
+      setTimeout(() => {
+        scrollChatroomToBottom();
+        const inp = document.getElementById('chatroom-input');
+        if (inp) inp.focus();
+      }, 40);
+      // Immediately fetch any messages buffered while minimized/in-game
+      pollChatroom();
       return;
     }
     if (chatroomPollTimer) { clearInterval(chatroomPollTimer); chatroomPollTimer = null; }
@@ -800,8 +819,9 @@
     const errEl = document.getElementById('chatroom-error');
     errEl.classList.add('hidden');
     errEl.textContent = '';
-    renderChatroomMessages();
     openModal('chatroom-modal');
+    renderChatroomMessages();
+    scrollChatroomToBottom();
 
     try {
       const res = await api('/api/chatroom/join', 'POST');
@@ -809,7 +829,11 @@
       chatroomLastID = (res && res.since_id) || 0;
       if (res && typeof res.open_count === 'number') updateChatroomOpenCount(res.open_count);
       else updateChatroomDockUI();
-      setTimeout(() => document.getElementById('chatroom-input').focus(), 40);
+      setTimeout(() => {
+        scrollChatroomToBottom();
+        const inp = document.getElementById('chatroom-input');
+        if (inp) inp.focus();
+      }, 40);
       chatroomPollTimer = setInterval(pollChatroom, 2500);
     } catch (e) {
       errEl.textContent = e.message;
@@ -1096,6 +1120,13 @@
     es.addEventListener('friends', (e) => {
       try { renderFriends(JSON.parse(e.data)); } catch (_) {}
     });
+    es.addEventListener('chatroom', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (typeof d.open_count === 'number') updateChatroomOpenCount(d.open_count);
+        if (Array.isArray(d.messages)) ingestChatroomMessages(d.messages);
+      } catch (_) {}
+    });
     es.addEventListener('need_join_code', (e) => {
       try {
         const d = JSON.parse(e.data);
@@ -1119,7 +1150,13 @@
   document.addEventListener('DOMContentLoaded', async () => {
     // External Website button
     document.getElementById('btn-website').addEventListener('click', () => {
-      api('/api/open-url', 'POST', { url: 'https://dungeonsiegemmo.online/' }).catch(() => {});
+      if (state && state.logged_in) {
+        api('/api/open-website-armory', 'POST', { path: '/' }).catch(() => {
+          api('/api/open-url', 'POST', { url: 'https://dungeonsiegemmo.online/' }).catch(() => {});
+        });
+      } else {
+        api('/api/open-url', 'POST', { url: 'https://dungeonsiegemmo.online/' }).catch(() => {});
+      }
     });
 
     // Topbar & Hero buttons

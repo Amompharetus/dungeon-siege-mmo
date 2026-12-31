@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestGUISecurityNonceAndBranding(t *testing.T) {
@@ -333,5 +336,134 @@ func TestGUIPublicChatroomAndDMLocalFallback(t *testing.T) {
 	_ = json.Unmarshal(rDM.Body.Bytes(), &dmResp)
 	if len(dmResp.Messages) != 1 || dmResp.Messages[0].Text != "yo!" {
 		t.Fatalf("unexpected dm messages: %+v", dmResp)
+	}
+}
+
+func TestGUIPublicChatroomBackgroundBufferingAndRejoin(t *testing.T) {
+	origInterval := chatroomBgPollInterval
+	chatroomBgPollInterval = 40 * time.Millisecond
+	defer func() { chatroomBgPollInterval = origInterval }()
+
+	var mu sync.Mutex
+	joinedOnServer := false
+	nextID := int64(10)
+	var serverMsgs []launcherChatroomMsg
+	joinCalls := 0
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/chatroom/join":
+			joinedOnServer = true
+			joinCalls++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"joined":     true,
+				"since_id":   nextID,
+				"open_count": 2,
+			})
+		case "/api/chatroom/leave":
+			joinedOnServer = false
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"joined":     false,
+				"open_count": 1,
+			})
+		case "/api/chatroom/poll":
+			if !joinedOnServer {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"joined":     false,
+					"open_count": 1,
+					"messages":   []launcherChatroomMsg{},
+				})
+				return
+			}
+			var afterID int64
+			if raw := r.URL.Query().Get("after"); raw != "" {
+				_, _ = fmt.Sscan(raw, &afterID)
+			}
+			var out []launcherChatroomMsg
+			for _, m := range serverMsgs {
+				if m.ID > afterID {
+					out = append(out, m)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"joined":     true,
+				"open_count": 2,
+				"messages":   out,
+			})
+		case "/api/chatroom/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"open_count": 1})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	gameDir = t.TempDir()
+	settings = Settings{PortalURL: ts.URL, Account: "Amom", Token: "tok", SyncMinutes: 2}
+	app := newGUIApp()
+	defer app.leaveChatroom()
+	h := app.handler()
+
+	call := func(path, method string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("X-Launcher-Token", app.nonce)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Join chatroom (since_id = 10)
+	if r := call("/api/chatroom/join", "POST"); r.Code != 200 {
+		t.Fatalf("join failed: %d %s", r.Code, r.Body.String())
+	}
+
+	// Simulate messages arriving while JS UI is minimized/throttled (not polling /api/chatroom/poll)
+	mu.Lock()
+	nextID = 11
+	serverMsgs = append(serverMsgs, launcherChatroomMsg{ID: 11, From: "Nikita", Text: "hey while minimized"})
+	nextID = 12
+	serverMsgs = append(serverMsgs, launcherChatroomMsg{ID: 12, From: "Andreou", Text: "still here?"})
+	mu.Unlock()
+
+	// Wait for Go background poller to buffer them even without any UI poll
+	time.Sleep(150 * time.Millisecond)
+
+	// Un-minimize: UI polls with its old cursor (after=10) -> must get BOTH buffered messages
+	rPoll := call("/api/chatroom/poll?after=10", "GET")
+	var pr struct {
+		Joined   bool                  `json:"joined"`
+		Messages []launcherChatroomMsg `json:"messages"`
+	}
+	if err := json.Unmarshal(rPoll.Body.Bytes(), &pr); err != nil {
+		t.Fatal(err)
+	}
+	if !pr.Joined || len(pr.Messages) != 2 || pr.Messages[0].ID != 11 || pr.Messages[1].ID != 12 {
+		t.Fatalf("expected 2 buffered messages while minimized, got joined=%v msgs=%+v", pr.Joined, pr.Messages)
+	}
+
+	// Simulate portal pruning membership (e.g., sleep/blip) -> Go background poller must auto-rejoin
+	mu.Lock()
+	joinedOnServer = false
+	prevJoins := joinCalls
+	mu.Unlock()
+	time.Sleep(150 * time.Millisecond)
+	mu.Lock()
+	rejoined := joinedOnServer && joinCalls > prevJoins
+	mu.Unlock()
+	if !rejoined {
+		t.Fatalf("expected background poller to transparently re-join after server prune")
+	}
+
+	// Leave chatroom -> forgets entire buffer immediately
+	if r := call("/api/chatroom/leave", "POST"); r.Code != 200 {
+		t.Fatalf("leave failed: %d", r.Code)
+	}
+	app.chatroomMu.Lock()
+	bufLen := len(app.chatroomBuffer)
+	app.chatroomMu.Unlock()
+	if bufLen != 0 {
+		t.Fatalf("expected chatroomBuffer wiped on leave, got %d", bufLen)
 	}
 }

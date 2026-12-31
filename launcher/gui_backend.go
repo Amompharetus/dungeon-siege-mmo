@@ -91,6 +91,11 @@ type guiApp struct {
 	chatroomMu        sync.Mutex
 	chatroomJoined    bool
 	chatroomOpenCount int
+	chatroomSinceID   int64
+	chatroomLastID    int64
+	chatroomBuffer    []launcherChatroomMsg
+	chatroomPollGen   uint64
+	chatroomPollStop  chan struct{}
 	chatroomLocalID   int64
 	chatroomLocalMsgs []launcherChatroomMsg
 
@@ -1823,7 +1828,11 @@ func (a *guiApp) handleOpenWebsiteArmory(w http.ResponseWriter, r *http.Request)
 	}
 	targetURL := websiteBaseURL + p
 
-	if settings.Token != "" || settings.WebToken != "" {
+	a.mu.Lock()
+	isLoggedIn := a.loggedIn
+	a.mu.Unlock()
+
+	if isLoggedIn && (settings.Token != "" || settings.WebToken != "") {
 		hreq, err := http.NewRequest("POST", websiteBaseURL+"/api/auth/handoff", nil)
 		if err == nil {
 			if tok := strings.TrimSpace(settings.WebToken); tok != "" {
