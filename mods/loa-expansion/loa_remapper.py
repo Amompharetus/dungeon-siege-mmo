@@ -321,6 +321,33 @@ def _append_snc_entries(snc_txt: str, entries: Sequence[Tuple[int, int]]) -> str
     return prefix + "\r\n".join(lines) + "\r\n}\r\n"
 
 
+def _normalize_snc(snc_txt: str) -> str:
+    """Group and sort `streamer_node_content_index.gas` entries contiguously by node GUID.
+
+    DSLOA.exe WorldMap::LoadStreamerNodeContentIndex (0x00591CF6) stores only a single
+    `(first_index, count)` slice per node GUID into a flat SCID vector. Any non-contiguous
+    entries for the same node cause LoadNodeContent (0x005925DD) to steal SCIDs from
+    neighboring nodes and drop trailing SCIDs (e.g. Displacer switches/gates and Neener's
+    node triggers). Grouping & sorting ascending by node GUID matches Siege Editor output.
+    """
+    by_node: Dict[int, List[int]] = {}
+    seen_pairs: Set[Tuple[int, int]] = set()
+    for m in re.finditer(r"^\s*x\s+(0x[0-9a-fA-F]+)\s*=\s*(0x[0-9a-fA-F]+)\s*;\s*$", snc_txt, re.M):
+        ng = int(m.group(1), 16)
+        sc = int(m.group(2), 16)
+        pair = (ng, sc)
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        by_node.setdefault(ng, []).append(sc)
+    lines = ["[streamer_node_content_index]", "{"]
+    for ng in sorted(by_node):
+        for sc in by_node[ng]:
+            lines.append(f"  x 0x{ng:08x} = 0x{sc:08X};")
+    lines.append("}")
+    return "\r\n".join(lines) + "\r\n"
+
+
 def _format_displacer_rig(
     *,
     base_scid: int,
@@ -1399,6 +1426,9 @@ def generate_remapped_files(game_dir: str) -> Dict[str, bytes]:
         _patch_oasis_files(files, mp_tank, sno_idx, donor_lnc_map)
         _patch_loa_location_triggers(files)
         _patch_loa_fade_in_triggers(files)
+        for k in list(files.keys()):
+            if k.endswith("streamer_node_content_index.gas"):
+                files[k] = _normalize_snc(files[k].decode("latin1")).encode("latin1")
         return files
     finally:
         for tk in tanks:
@@ -1436,8 +1466,15 @@ def _self_test() -> None:
                 if h in old_scids:
                     leaked_scids.append((k, h))
         elif k.endswith("streamer_node_content_index.gas"):
-            for m in re.finditer(r"x\s+0x[0-9a-fA-F]+\s*=\s*(0x[0-9a-fA-F]+)\s*;", txt):
-                h = m.group(1).lower()
+            seen_nodes: Set[str] = set()
+            prev_node: Optional[str] = None
+            for m in re.finditer(r"x\s+(0x[0-9a-fA-F]+)\s*=\s*(0x[0-9a-fA-F]+)\s*;", txt):
+                nd = m.group(1).lower()
+                h = m.group(2).lower()
+                if nd != prev_node:
+                    assert nd not in seen_nodes, f"Non-contiguous SNC node {nd} in {k}"
+                    seen_nodes.add(nd)
+                    prev_node = nd
                 if h in old_scids:
                     leaked_scids.append((k, h))
         if "/objects/" in k:

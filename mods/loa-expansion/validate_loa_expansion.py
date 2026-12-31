@@ -13,7 +13,7 @@ from loa_remapper import REGION_REMAP
 from loa_templates import CONTAINER_STEMS, TIERS, TemplateVFS, _extract_gold_bounds, mmo_name
 from tank_io import LazyTank
 
-DEFAULT_GAME_DIR = os.environ.get("DSLOA_GAME_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+DEFAULT_GAME_DIR = os.environ.get("DSLOA_GAME_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "09-lab", "loa-test", "server-game")))
 DEFAULT_MOD_PATH = os.environ.get("DSLOA_MOD_PATH", os.path.abspath(os.path.join(os.path.dirname(__file__), "dist", "Z_LoA_Expansion.dsres")))
 
 
@@ -199,8 +199,9 @@ def validate(game_dir: str, mod_path: str) -> None:
         mod_keys = sorted(mod.keys())
         print(f"[1/8] Archive OK: {len(mod_keys)} files, priority=0x{mod.priority:x}")
 
-        # 2. GAS syntax check across all mod .gas files
+        # 2. GAS syntax check across all mod .gas files + SNC contiguity invariant
         gas_count = 0
+        snc_checked = 0
         for k in mod_keys:
             if k.lower().endswith(".gas"):
                 gas_count += 1
@@ -208,8 +209,23 @@ def validate(game_dir: str, mod_path: str) -> None:
                 if not raw:
                     errors.append(f"Empty GAS file in mod: {k}")
                     continue
-                check_gas_syntax(raw.decode("latin1"), k, errors)
-        print(f"[2/8] GAS syntax checked across {gas_count} files (errors so far: {len(errors)})")
+                txt_gas = raw.decode("latin1")
+                check_gas_syntax(txt_gas, k, errors)
+                if k.lower().endswith("streamer_node_content_index.gas"):
+                    snc_checked += 1
+                    seen_snc_nodes: Set[str] = set()
+                    prev_snc_node: str | None = None
+                    for ln, line in enumerate(txt_gas.splitlines(), 1):
+                        sm = re.match(r"^\s*x\s+(0x[0-9a-fA-F]+)\s*=\s*(0x[0-9a-fA-F]+)\s*;\s*$", line)
+                        if not sm:
+                            continue
+                        nd = sm.group(1).lower()
+                        if nd != prev_snc_node:
+                            if nd in seen_snc_nodes:
+                                errors.append(f"Non-contiguous SNC node {nd} at {k}:{ln}")
+                            seen_snc_nodes.add(nd)
+                            prev_snc_node = nd
+        print(f"[2/8] GAS syntax checked across {gas_count} files, {snc_checked} SNC files contiguous (errors so far: {len(errors)})")
 
         # 3. Templates & specializes closure (overlaying mod templates on TemplateVFS)
         merged_templates: Dict[str, Tuple[str, str | None]] = {}
