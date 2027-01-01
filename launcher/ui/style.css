@@ -44,10 +44,13 @@ html, body {
   font-family: var(--ds-font-body);
   font-size: 13.5px;
   line-height: 1.45;
-  font-variant-numeric: lining-nums;
-  font-feature-settings: "lnum" 1;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+html, body, button, input, select, textarea {
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "lnum" 1;
 }
 
 .hidden { display: none !important; }
