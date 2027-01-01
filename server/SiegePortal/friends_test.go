@@ -132,13 +132,49 @@ func TestFriendLauncherPresenceAndLastSeen(t *testing.T) {
 		t.Fatalf("in-game status=(%v,%q,%q) want (true,'EU','Online')", on, sh, ls)
 	}
 
-	// Explicit offline clears Launcher presence immediately
+	// Explicit offline clears Launcher presence immediately and persists LauncherLastSeen
 	rec := httptest.NewRecorder()
 	p.handlePresenceOffline(rec, httptest.NewRequest("POST", "/api/presence/offline", nil), p.accounts["bob"])
 	p.mu.Lock()
-	on, sh, _ = p.onlineStatusLocked("bob")
+	on, sh, ls = p.onlineStatusLocked("bob")
+	savedLauncherSeen := p.accounts["bob"].LauncherLastSeen
 	p.mu.Unlock()
-	if on || sh != "" {
-		t.Fatalf("after offline status=(%v,%q) want (false,'')", on, sh)
+	if on || sh != "" || ls != "just now" {
+		t.Fatalf("after offline status=(%v,%q,%q) want (false,'','just now')", on, sh, ls)
+	}
+	if savedLauncherSeen.IsZero() {
+		t.Fatal("expected LauncherLastSeen persisted on offline")
+	}
+
+	// Newer in-game SaveTime must NOT override LauncherLastSeen
+	p.mu.Lock()
+	p.accounts["bob"].LauncherLastSeen = time.Now().UTC().Add(-4 * time.Hour)
+	p.accounts["bob"].SaveTime = time.Now().UTC().Add(-5 * time.Minute)
+	on, sh, ls = p.onlineStatusLocked("bob")
+	p.mu.Unlock()
+	if on || sh != "" || ls != "4 hours ago" {
+		t.Fatalf("in-game SaveTime leaked into launcher LastSeen: (%v,%q,%q)", on, sh, ls)
+	}
+
+	// Loopback presence endpoint returns launcher last seen & rejects non-loopback
+	nonLocal := httptest.NewRequest("GET", "/api/presence/account?name=bob", nil)
+	nonLocal.RemoteAddr = "203.0.113.5:5555"
+	rec = httptest.NewRecorder()
+	p.handlePresenceAccount(rec, nonLocal)
+	if rec.Code != 403 {
+		t.Fatalf("non-loopback expected 403, got %d", rec.Code)
+	}
+
+	localReq := httptest.NewRequest("GET", "/api/presence/account?name=bob", nil)
+	localReq.RemoteAddr = "127.0.0.1:5555"
+	rec = httptest.NewRecorder()
+	p.handlePresenceAccount(rec, localReq)
+	if rec.Code != 200 {
+		t.Fatalf("loopback expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var pres map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &pres)
+	if pres["last_seen"] != "4 hours ago" || pres["launcher_online"] != false {
+		t.Fatalf("unexpected presence response: %+v", pres)
 	}
 }

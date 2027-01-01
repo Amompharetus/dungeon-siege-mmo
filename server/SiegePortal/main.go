@@ -103,9 +103,10 @@ type Account struct {
 	Name      string    `json:"name"`
 	Salt      string    `json:"salt"`
 	Hash      string    `json:"hash"`
-	Created   time.Time `json:"created"`
-	LastLogin time.Time `json:"last_login"`
-	Banned    bool      `json:"banned"`
+	Created          time.Time `json:"created"`
+	LastLogin        time.Time `json:"last_login"`
+	LauncherLastSeen time.Time `json:"launcher_last_seen,omitempty"`
+	Banned           bool      `json:"banned"`
 	SaveRev   int       `json:"save_rev"`
 	SaveSHA   string    `json:"save_sha"`
 	SaveTime  time.Time `json:"save_time"`
@@ -222,6 +223,7 @@ func main() {
 	mux.HandleFunc("POST /api/friends/cancel", p.auth(p.handleFriendCancel))
 	mux.HandleFunc("POST /api/friends/remove", p.auth(p.handleFriendRemove))
 	mux.HandleFunc("POST /api/presence/offline", p.auth(p.handlePresenceOffline))
+	mux.HandleFunc("GET /api/presence/account", p.handlePresenceAccount)
 	mux.HandleFunc("GET /api/dm/summary", p.auth(p.handleDMSummary))
 	mux.HandleFunc("GET /api/dm/messages", p.auth(p.handleGetDMMessages))
 	mux.HandleFunc("POST /api/dm/send", p.auth(p.handleSendDM))
@@ -795,7 +797,9 @@ func (p *Portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 403, "account banned")
 		return
 	}
-	acct.LastLogin = time.Now().UTC()
+	now := time.Now().UTC()
+	acct.LastLogin = now
+	acct.LauncherLastSeen = now
 	if err := p.saveAccountsLocked(); err != nil {
 		jsonErr(w, 500, "could not store account")
 		return

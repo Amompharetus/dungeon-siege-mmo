@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -110,22 +111,54 @@ func (p *Portal) touchLauncherPresence(name string) {
 	if key == "" {
 		return
 	}
+	now := time.Now()
 	p.mu.Lock()
 	if p.launcherSeen == nil {
 		p.launcherSeen = map[string]time.Time{}
 	}
-	p.launcherSeen[key] = time.Now()
+	p.launcherSeen[key] = now
+	if a := p.accounts[key]; a != nil {
+		a.LauncherLastSeen = now.UTC()
+		p.charsDirty = true
+	}
 	p.mu.Unlock()
 }
 
 func (p *Portal) handlePresenceOffline(w http.ResponseWriter, r *http.Request, acct *Account) {
 	key := strings.ToLower(acct.Name)
+	now := time.Now().UTC()
 	p.mu.Lock()
 	if p.launcherSeen != nil {
 		delete(p.launcherSeen, key)
 	}
+	if a := p.accounts[key]; a != nil {
+		a.LauncherLastSeen = now
+		_ = p.saveAccountsLocked()
+	}
 	p.mu.Unlock()
 	jsonOut(w, map[string]any{"ok": true})
+}
+
+// launcherLastSeenLocked returns the last time this account was seen online on the launcher.
+// Never uses in-game SaveTime; falls back to LastLogin only for older accounts created before
+// LauncherLastSeen was persisted. Caller holds p.mu.
+func (p *Portal) launcherLastSeenLocked(key string) time.Time {
+	var t time.Time
+	if a := p.accounts[key]; a != nil {
+		t = a.LauncherLastSeen
+		if t.IsZero() && !a.LastLogin.IsZero() && a.LastLogin.Year() >= 2020 {
+			t = a.LastLogin
+		}
+	}
+	if p.launcherSeen != nil {
+		if seen, ok := p.launcherSeen[key]; ok && seen.After(t) {
+			t = seen
+		}
+	}
+	if t.Year() < 2020 {
+		return time.Time{}
+	}
+	return t
 }
 
 func (p *Portal) onlineStatusLocked(key string) (online bool, shard string, lastSeen string) {
@@ -142,16 +175,59 @@ func (p *Portal) onlineStatusLocked(key string) (online bool, shard string, last
 			return true, "Launcher", "Online"
 		}
 	}
-	if a := p.accounts[key]; a != nil {
-		t := a.SaveTime
-		if a.LastLogin.After(t) {
-			t = a.LastLogin
-		}
-		if !t.IsZero() && t.Year() >= 2020 {
-			return false, "", formatAgoSimple(now.Sub(t))
-		}
+	if t := p.launcherLastSeenLocked(key); !t.IsZero() {
+		return false, "", formatAgoSimple(now.Sub(t))
 	}
 	return false, "", "Offline"
+}
+
+// handlePresenceAccount is a loopback-only internal endpoint used by the website Account Armory
+// to read real-time launcher presence and launcher last-seen timestamps.
+func (p *Portal) handlePresenceAccount(w http.ResponseWriter, r *http.Request) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil || !ip.IsLoopback() {
+		jsonErr(w, http.StatusForbidden, "loopback only")
+		return
+	}
+	key := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
+	if key == "" {
+		jsonErr(w, http.StatusBadRequest, "missing name")
+		return
+	}
+	p.mu.Lock()
+	a := p.accounts[key]
+	if a == nil || a.Banned {
+		p.mu.Unlock()
+		jsonErr(w, http.StatusNotFound, "account not found")
+		return
+	}
+	on, sh, ls := p.onlineStatusLocked(key)
+	now := time.Now()
+	launcherOn := false
+	if p.launcherSeen != nil {
+		if seen, ok := p.launcherSeen[key]; ok && now.Sub(seen) <= launcherPresenceTTL {
+			launcherOn = true
+		}
+	}
+	t := p.launcherLastSeenLocked(key)
+	canon := a.Name
+	p.mu.Unlock()
+	var ts int64
+	if !t.IsZero() {
+		ts = t.Unix()
+	}
+	jsonOut(w, map[string]any{
+		"account":         canon,
+		"online":          on,
+		"shard":           sh,
+		"launcher_online": launcherOn,
+		"last_seen":       ls,
+		"last_seen_time":  ts,
+	})
 }
 
 func formatAgoSimple(d time.Duration) string {
