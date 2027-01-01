@@ -649,4 +649,33 @@ func TestAccountArmoryUsesLauncherLastSeenNotInGame(t *testing.T) {
 	if resp.Characters[0].LastSeen != "5 days ago" {
 		t.Fatalf("character row LastSeen = %q, want '5 days ago' (in-game last seen)", resp.Characters[0].LastSeen)
 	}
+
+	// Legacy account (LauncherLastSeen zero, 50-day-old LastLogin from saved token, SaveTime 3 hours ago):
+	// account header falls back to recent SaveTime instead of showing 50 days / 1 month ago.
+	legacySaveTime := time.Now().UTC().Add(-3 * time.Hour)
+	legacyAccts := []*Account{{
+		Name:      "LegacyUser",
+		SaveSHA:   "sha2",
+		SaveTime:  legacySaveTime,
+		LastLogin: time.Now().UTC().Add(-50 * 24 * time.Hour),
+		Chars: map[string]*CharRec{
+			"solohero": {Name: "SoloHero", XP: 500000, Updated: legacySaveTime},
+		},
+	}}
+	lab, _ := json.Marshal(legacyAccts)
+	_ = os.WriteFile(filepath.Join(tmp, "portal-data", "accounts.json"), lab, 0o644)
+	_ = os.MkdirAll(filepath.Join(tmp, "portal-data", "saves", "legacyuser"), 0o755)
+	writeTestSaveZip(t, filepath.Join(tmp, "portal-data", "saves", "legacyuser", "current.zip"), map[string][]byte{
+		"Save/SoloHero.dsparty": dsp,
+	})
+	portalURL = "" // force local accounts.json fallback path
+	realmCache = &cachedBuild[RealmStatus]{ttl: 3 * time.Second, build: buildRealmStatus}
+
+	legacyResp, err := buildAccountArmory("LegacyUser")
+	if err != nil {
+		t.Fatalf("buildAccountArmory(LegacyUser) failed: %v", err)
+	}
+	if legacyResp.LastSeen != "3 hours ago" {
+		t.Fatalf("legacy account header LastSeen = %q, want '3 hours ago'", legacyResp.LastSeen)
+	}
 }

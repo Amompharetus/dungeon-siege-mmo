@@ -140,14 +140,28 @@ func (p *Portal) handlePresenceOffline(w http.ResponseWriter, r *http.Request, a
 }
 
 // launcherLastSeenLocked returns the last time this account was seen online on the launcher.
-// Never uses in-game SaveTime; falls back to LastLogin only for older accounts created before
-// LauncherLastSeen was persisted. Caller holds p.mu.
+// Once LauncherLastSeen is populated, it is authoritative and never overridden by in-game
+// SaveTime or character updates. Only for legacy accounts created before LauncherLastSeen was
+// tracked (LauncherLastSeen is zero) do we fall back to max(LastLogin, SaveTime, non-AcceptOnce
+// CharRec.Updated), since playing/saving required opening the launcher and saved tokens avoid
+// refreshing LastLogin for up to 90 days. Caller holds p.mu.
 func (p *Portal) launcherLastSeenLocked(key string) time.Time {
 	var t time.Time
 	if a := p.accounts[key]; a != nil {
-		t = a.LauncherLastSeen
-		if t.IsZero() && !a.LastLogin.IsZero() && a.LastLogin.Year() >= 2020 {
-			t = a.LastLogin
+		if !a.LauncherLastSeen.IsZero() && a.LauncherLastSeen.Year() >= 2020 {
+			t = a.LauncherLastSeen
+		} else {
+			if !a.LastLogin.IsZero() && a.LastLogin.Year() >= 2020 && a.LastLogin.After(t) {
+				t = a.LastLogin
+			}
+			if !a.SaveTime.IsZero() && a.SaveTime.Year() >= 2020 && a.SaveTime.After(t) {
+				t = a.SaveTime
+			}
+			for _, ch := range a.Chars {
+				if ch != nil && !ch.AcceptOnce && !ch.Updated.IsZero() && ch.Updated.Year() >= 2020 && ch.Updated.After(t) {
+					t = ch.Updated
+				}
+			}
 		}
 	}
 	if p.launcherSeen != nil {

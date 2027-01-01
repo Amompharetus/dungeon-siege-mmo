@@ -2138,9 +2138,24 @@ func buildAccountArmory(account string) (*AccountArmoryResponse, error) {
 
 	// Account-level header status shows launcher presence / launcher last seen (never character
 	// in-game last seen; individual character rows & Character Armory keep their own in-game dates).
-	launcherTime := acct.LauncherLastSeen
-	if launcherTime.IsZero() && !acct.LastLogin.IsZero() && acct.LastLogin.Year() >= 2020 {
-		launcherTime = acct.LastLogin
+	// Only when LauncherLastSeen is still unset (legacy pre-feature account) do we fall back to
+	// max(LastLogin, SaveTime, non-AcceptOnce CharRec.Updated), since 90-day saved tokens avoid
+	// refreshing LastLogin.
+	var launcherTime time.Time
+	if !acct.LauncherLastSeen.IsZero() && acct.LauncherLastSeen.Year() >= 2020 {
+		launcherTime = acct.LauncherLastSeen
+	} else {
+		if !acct.LastLogin.IsZero() && acct.LastLogin.Year() >= 2020 && acct.LastLogin.After(launcherTime) {
+			launcherTime = acct.LastLogin
+		}
+		if !acct.SaveTime.IsZero() && acct.SaveTime.Year() >= 2020 && acct.SaveTime.After(launcherTime) {
+			launcherTime = acct.SaveTime
+		}
+		for _, ch := range acct.Chars {
+			if ch != nil && !ch.AcceptOnce && !ch.Updated.IsZero() && ch.Updated.Year() >= 2020 && ch.Updated.After(launcherTime) {
+				launcherTime = ch.Updated
+			}
+		}
 	}
 	if portalPres, ok := fetchPortalAccountPresence(canonicalAcct); ok {
 		if portalPres.LauncherOnline && !resp.IsOnline {

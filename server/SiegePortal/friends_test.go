@@ -146,14 +146,36 @@ func TestFriendLauncherPresenceAndLastSeen(t *testing.T) {
 		t.Fatal("expected LauncherLastSeen persisted on offline")
 	}
 
-	// Newer in-game SaveTime must NOT override LauncherLastSeen
+	// Newer in-game SaveTime and CharRec.Updated must NOT override tracked LauncherLastSeen
 	p.mu.Lock()
 	p.accounts["bob"].LauncherLastSeen = time.Now().UTC().Add(-4 * time.Hour)
 	p.accounts["bob"].SaveTime = time.Now().UTC().Add(-5 * time.Minute)
+	p.accounts["bob"].Chars = map[string]*CharRec{
+		"hero": {Name: "Hero", XP: 1000, Updated: time.Now().UTC().Add(-1 * time.Minute)},
+	}
 	on, sh, ls = p.onlineStatusLocked("bob")
 	p.mu.Unlock()
 	if on || sh != "" || ls != "4 hours ago" {
-		t.Fatalf("in-game SaveTime leaked into launcher LastSeen: (%v,%q,%q)", on, sh, ls)
+		t.Fatalf("in-game SaveTime/Chars leaked into launcher LastSeen: (%v,%q,%q)", on, sh, ls)
+	}
+
+	// Legacy account (LauncherLastSeen zero, old LastLogin from saved token) falls back to
+	// recent SaveTime / non-AcceptOnce CharRec.Updated (never AcceptOnce migration timestamps).
+	p.mu.Lock()
+	p.accounts["legacy"] = &Account{
+		Name:      "Legacy",
+		Created:   time.Now().UTC().Add(-90 * 24 * time.Hour),
+		LastLogin: time.Now().UTC().Add(-58 * 24 * time.Hour),
+		SaveTime:  time.Now().UTC().Add(-20 * time.Hour),
+		Chars: map[string]*CharRec{
+			"main":     {Name: "Main", XP: 5000, Updated: time.Now().UTC().Add(-18 * time.Hour)},
+			"migrated": {Name: "Migrated", XP: -1, AcceptOnce: true, Updated: time.Now().UTC().Add(-2 * time.Minute)},
+		},
+	}
+	on, sh, ls = p.onlineStatusLocked("legacy")
+	p.mu.Unlock()
+	if on || sh != "" || ls != "18 hours ago" {
+		t.Fatalf("legacy fallback status=(%v,%q,%q) want (false,'','18 hours ago')", on, sh, ls)
 	}
 
 	// Loopback presence endpoint returns launcher last seen & rejects non-loopback

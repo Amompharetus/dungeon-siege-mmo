@@ -377,9 +377,10 @@ type Account struct {
 }
 
 type CharRec struct {
-	Name    string    `json:"name"`
-	XP      int64     `json:"xp"`
-	Updated time.Time `json:"updated"`
+	Name       string    `json:"name"`
+	XP         int64     `json:"xp"`
+	AcceptOnce bool      `json:"accept_once,omitempty"`
+	Updated    time.Time `json:"updated"`
 }
 
 type StoredAccount struct {
