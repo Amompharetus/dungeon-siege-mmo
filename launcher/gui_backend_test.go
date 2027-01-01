@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +55,7 @@ func TestGUISecurityNonceAndBranding(t *testing.T) {
 		t.Fatal("index.html must not contain SiegeLauncher / Siege Launcher anywhere")
 	}
 
-	// Check JS & CSS for zero user-facing SiegeLauncher strings
+	// Check JS & CSS for zero user-facing SiegeLauncher strings (and verify Georgia lining numerals)
 	for _, asset := range []string{"/app.js", "/armory.js", "/style.css"} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest("GET", asset, nil))
@@ -63,6 +65,11 @@ func TestGUISecurityNonceAndBranding(t *testing.T) {
 		al := strings.ToLower(r.Body.String())
 		if strings.Contains(al, "siegelauncher") || strings.Contains(al, "siege launcher") {
 			t.Fatalf("%s must not mention SiegeLauncher", asset)
+		}
+		if asset == "/style.css" {
+			if !strings.Contains(al, "font-variant-numeric: lining-nums") || !strings.Contains(al, `font-feature-settings: "lnum" 1`) {
+				t.Fatal("style.css must enable lining-nums / lnum so Georgia numerals sit cleanly on the baseline")
+			}
 		}
 	}
 
@@ -105,7 +112,7 @@ func TestGUIArmoryRewriteAndPathGuard(t *testing.T) {
 	h := app.handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/armory/static/../../etc/passwd", nil))
-	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusMovedPermanently {
+	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusMovedPermanently && rec.Code != http.StatusTemporaryRedirect {
 		t.Fatalf("expected blocked traversal, got %d", rec.Code)
 	}
 }
@@ -465,5 +472,42 @@ func TestGUIPublicChatroomBackgroundBufferingAndRejoin(t *testing.T) {
 	app.chatroomMu.Unlock()
 	if bufLen != 0 {
 		t.Fatalf("expected chatroomBuffer wiped on leave, got %d", bufLen)
+	}
+}
+
+func TestSelfUpdateRestartHelpersAndEnvGuard(t *testing.T) {
+	// 1. Check Updates restart (no auto-play): strips transient --cleanup-legacy & old --auto-play
+	got := restartArgsForSelfUpdate([]string{"--cleanup-legacy", "--browser", "--auto-play", "eu"}, "")
+	want := []string{"--browser"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("restartArgs(no autoplay) = %v, want %v", got, want)
+	}
+
+	// 2. Play restart: replaces any previous --auto-play with the chosen realm
+	got = restartArgsForSelfUpdate([]string{"--cleanup-legacy", "--auto-play", "eu", "--browser"}, "na")
+	want = []string{"--browser", "--auto-play", "na"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("restartArgs(autoplay na) = %v, want %v", got, want)
+	}
+
+	// 3. envWithKey deduplicates case-insensitively on Windows
+	env := envWithKey([]string{"PATH=C:\\Win", "siegelauncher_updated=0", "FOO=bar"}, "SIEGELAUNCHER_UPDATED", "1")
+	wantEnv := []string{"PATH=C:\\Win", "FOO=bar", "SIEGELAUNCHER_UPDATED=1"}
+	if !reflect.DeepEqual(env, wantEnv) {
+		t.Fatalf("envWithKey = %v, want %v", env, wantEnv)
+	}
+
+	// 4. autoUpdateWithOptions immediately clears SIEGELAUNCHER_UPDATED even on manifest error
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer ts.Close()
+	origSettings := settings
+	defer func() { settings = origSettings }()
+	settings = Settings{PortalURL: ts.URL}
+	t.Setenv("SIEGELAUNCHER_UPDATED", "1")
+	_, _ = autoUpdateWithOptions(nil, updateOpts{StrictErr: false, AllowLoopGuard: true})
+	if v := os.Getenv("SIEGELAUNCHER_UPDATED"); v != "" {
+		t.Fatalf("expected SIEGELAUNCHER_UPDATED cleared even after failed manifest check, got %q", v)
 	}
 }

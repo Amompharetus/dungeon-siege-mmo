@@ -62,12 +62,20 @@ var obsoleteClientDirs = []obsoleteClientDir{
 	{dir: "Save Games", knownFiles: []string{"Where Are My Saved Games.txt"}},
 }
 
+func exeBaseName(exePath string) string {
+	s := strings.ReplaceAll(exePath, `\`, "/")
+	if idx := strings.LastIndexByte(s, '/'); idx >= 0 {
+		s = s[idx+1:]
+	}
+	return s
+}
+
 func isLegacyLauncherExe(exePath string) bool {
-	return strings.EqualFold(filepath.Base(exePath), "SiegeLauncher.exe")
+	return strings.EqualFold(exeBaseName(exePath), "SiegeLauncher.exe")
 }
 
 func isCanonicalLauncherExe(exePath string) bool {
-	return strings.EqualFold(filepath.Base(exePath), canonicalLauncherName)
+	return strings.EqualFold(exeBaseName(exePath), canonicalLauncherName)
 }
 
 // isLegacyManifestFile reports whether a manifest entry is one of the retired legacy launcher files

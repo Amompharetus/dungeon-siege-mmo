@@ -58,6 +58,7 @@ var (
 	client         = &http.Client{Timeout: 60 * time.Second}
 	downloadClient = &http.Client{Timeout: 15 * time.Minute}
 	serverArg      string
+	autoPlayArg    string
 	cliMode        bool
 	browserMode    bool
 	noSelfUpdate   bool
@@ -88,6 +89,11 @@ func main() {
 		case "--server":
 			if i+1 < len(os.Args) {
 				serverArg = os.Args[i+1]
+				i++
+			}
+		case "--auto-play":
+			if i+1 < len(os.Args) {
+				autoPlayArg = os.Args[i+1]
 				i++
 			}
 		case "--cli":
@@ -1668,7 +1674,7 @@ func chooseLanguage(in *bufio.Reader) {
 }
 
 func autoUpdate() error {
-	_, err := autoUpdateWithProgress(nil, false)
+	_, err := autoUpdateWithOptions(nil, updateOpts{StrictErr: false, AllowLoopGuard: true})
 	return err
 }
 
@@ -1676,7 +1682,55 @@ func skipLauncherSelfUpdate() bool {
 	return noSelfUpdate || settings.SkipSelfUpdate || os.Getenv("SIEGELAUNCHER_NO_SELF_UPDATE") == "1"
 }
 
+type updateOpts struct {
+	StrictErr        bool
+	AllowLoopGuard   bool   // only true on automatic startup; false on explicit Check Updates / Play
+	AutoPlayServerID string // if non-empty and launcher self-updates, pass --auto-play <id> to restarted exe
+}
+
+func restartArgsForSelfUpdate(rawArgs []string, autoPlayServer string) []string {
+	out := make([]string, 0, len(rawArgs)+2)
+	for i := 0; i < len(rawArgs); i++ {
+		switch rawArgs[i] {
+		case "--cleanup-legacy":
+			continue
+		case "--auto-play":
+			if i+1 < len(rawArgs) {
+				i++
+			}
+			continue
+		default:
+			out = append(out, rawArgs[i])
+		}
+	}
+	if s := strings.TrimSpace(autoPlayServer); s != "" {
+		out = append(out, "--auto-play", s)
+	}
+	return out
+}
+
+func envWithKey(base []string, key, val string) []string {
+	prefix := strings.ToUpper(key) + "="
+	out := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		if strings.HasPrefix(strings.ToUpper(kv), prefix) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, key+"="+val)
+}
+
 func autoUpdateWithProgress(onProgress func(msg string, done, total int), strictErr bool) (int, error) {
+	return autoUpdateWithOptions(onProgress, updateOpts{StrictErr: strictErr, AllowLoopGuard: !strictErr})
+}
+
+func autoUpdateWithOptions(onProgress func(msg string, done, total int), opts updateOpts) (int, error) {
+	// Capture and immediately clear the one-shot restart loop guard so a transient startup
+	// network error can never leave SIEGELAUNCHER_UPDATED stuck for the rest of the session.
+	justSelfUpdated := os.Getenv("SIEGELAUNCHER_UPDATED") == "1"
+	_ = os.Unsetenv("SIEGELAUNCHER_UPDATED")
+
 	exe, _ := os.Executable()
 	_ = os.Remove(exe + ".old") // left over from a previous self-update
 	if onProgress != nil {
@@ -1689,7 +1743,7 @@ func autoUpdateWithProgress(onProgress func(msg string, done, total int), strict
 			return 0, nil // older portal without updates
 		}
 		say("WARNING: update check failed (%v). Continuing with the files you have.", err)
-		if strictErr {
+		if opts.StrictErr {
 			return 0, err
 		}
 		return 0, nil
@@ -1744,7 +1798,7 @@ func autoUpdateWithProgress(onProgress func(msg string, done, total int), strict
 		if sum, err := fileSHA256(dst); err == nil && strings.EqualFold(sum, f.SHA256) {
 			continue
 		}
-		if isSelf && os.Getenv("SIEGELAUNCHER_UPDATED") == "1" {
+		if isSelf && opts.AllowLoopGuard && justSelfUpdated {
 			say("WARNING: launcher update did not stick; continuing with Patch %s.", version)
 			continue
 		}
@@ -1787,6 +1841,11 @@ func autoUpdateWithProgress(onProgress func(msg string, done, total int), strict
 		if onProgress != nil {
 			onProgress(msg, idx+1, len(queue))
 		}
+		if selfUpdated {
+			// Restart immediately into the newly installed launcher so any remaining game files
+			// (and auto-play if triggered from Play) run under the updated binary.
+			break
+		}
 	}
 	removeRetired()
 	if isCanonicalLauncherExe(exe) {
@@ -1799,11 +1858,14 @@ func autoUpdateWithProgress(onProgress func(msg string, done, total int), strict
 		say("Launcher updated, restarting...")
 		if onProgress != nil {
 			onProgress("Launcher updated, restarting...", len(queue), len(queue))
+			if !cliMode {
+				time.Sleep(200 * time.Millisecond)
+			}
 		}
 		releaseInstanceLock()
-		cmd := exec.Command(exe, os.Args[1:]...)
+		cmd := exec.Command(exe, restartArgsForSelfUpdate(os.Args[1:], opts.AutoPlayServerID)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		cmd.Env = append(os.Environ(), "SIEGELAUNCHER_UPDATED=1")
+		cmd.Env = envWithKey(os.Environ(), "SIEGELAUNCHER_UPDATED", "1")
 		if err := cmd.Start(); err != nil {
 			return updated, fmt.Errorf("could not restart the updated launcher: %v", err)
 		}
@@ -1817,9 +1879,6 @@ func autoUpdateWithProgress(onProgress func(msg string, done, total int), strict
 		}
 		os.Exit(0)
 	}
-	// Clear the one-shot restart loop guard once startup finishes so keeping the launcher open
-	// across a newly deployed patch still allows Check Updates to self-update cleanly.
-	_ = os.Unsetenv("SIEGELAUNCHER_UPDATED")
 	if err := syncLanguagePackWithProgress(man.OptionalPacks, onProgress); err != nil {
 		say("WARNING: %v", err)
 	}

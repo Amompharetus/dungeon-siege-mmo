@@ -511,9 +511,9 @@ func (a *guiApp) startupSequence() {
 	}
 
 	a.setProgress("updating", "Checking for updates...", 0, 0)
-	if _, err := autoUpdateWithProgress(func(msg string, done, total int) {
+	if _, err := autoUpdateWithOptions(func(msg string, done, total int) {
 		a.setProgress("updating", msg, done, total)
-	}, false); err != nil {
+	}, updateOpts{StrictErr: false, AllowLoopGuard: true}); err != nil {
 		say("Update check issue: %v", err)
 	}
 
@@ -563,6 +563,36 @@ func (a *guiApp) startupSequence() {
 			}
 		}
 	}()
+
+	// If the launcher just self-updated after the player clicked Play, continue straight into
+	// launching the realm they picked without making them click Play a second time.
+	if wantAutoPlay := strings.TrimSpace(autoPlayArg); wantAutoPlay != "" {
+		autoPlayArg = ""
+		a.mu.Lock()
+		var target *serverStatusItem
+		if a.gameDirValid && a.loggedIn && settings.Token != "" && a.portalReachable && !a.busy {
+			for i := range a.servers {
+				if strings.EqualFold(a.servers[i].ID, wantAutoPlay) && !a.servers[i].NeedCode {
+					sv := a.servers[i]
+					target = &sv
+					break
+				}
+			}
+		}
+		if target != nil {
+			settings.ServerID = target.ID
+			a.busy = true
+			a.phase = "syncing"
+			a.activeRealm = target.Name
+			a.statusText = "Launcher updated. Launching " + target.Name + "..."
+		}
+		a.mu.Unlock()
+		if target != nil {
+			saveSettings()
+			a.broadcast("state", a.snapshot())
+			go a.launchGame(*target, "")
+		}
+	}
 }
 
 // ---------- HTTP API Router ----------
@@ -721,9 +751,9 @@ func (a *guiApp) handleCheckUpdates(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		started := time.Now()
-		updated, err := autoUpdateWithProgress(func(msg string, done, total int) {
+		updated, err := autoUpdateWithOptions(func(msg string, done, total int) {
 			a.setProgress("updating", msg, done, total)
-		}, true)
+		}, updateOpts{StrictErr: true, AllowLoopGuard: false})
 		_ = a.refreshPortalStatus()
 		_ = a.refreshChatroomStatus()
 		if elapsed := time.Since(started); elapsed < 500*time.Millisecond {
@@ -1307,11 +1337,16 @@ func (a *guiApp) launchGame(sv serverStatusItem, joinCode string) {
 	}
 
 	// 0. Auto-update launcher & game files before launching so clicking Play on a
-	// launcher that was left open across a patch always pulls the latest update.
+	// launcher that was left open across a patch always pulls the latest update
+	// (restarting and resuming Play automatically if the launcher binary itself updated).
 	a.setProgress("updating", "Checking for updates...", 0, 0)
-	if _, err := autoUpdateWithProgress(func(msg string, done, total int) {
+	autoPlayID := ""
+	if !sv.NeedCode && joinCode == "" {
+		autoPlayID = sv.ID
+	}
+	if _, err := autoUpdateWithOptions(func(msg string, done, total int) {
 		a.setProgress("updating", msg, done, total)
-	}, false); err != nil {
+	}, updateOpts{StrictErr: false, AllowLoopGuard: false, AutoPlayServerID: autoPlayID}); err != nil {
 		fail(err.Error())
 		return
 	}
