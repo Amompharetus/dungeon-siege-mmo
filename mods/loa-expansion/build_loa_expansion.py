@@ -19,7 +19,7 @@ from typing import Dict, List, Set, Tuple
 
 from gas_parser import extract_blocks
 from loa_geom import SNOIndex, parse_node_mesh_index
-from loa_remapper import REGION_REMAP, generate_remapped_files
+from loa_remapper import REGION_REMAP, _normalize_snc, generate_remapped_files
 from loa_templates import generate_template_files
 from tank_io import LazyTank, build_tank_with_priority
 
@@ -1007,6 +1007,47 @@ def build_swamp2gi_lever_fix(mp_map: LazyTank) -> Dict[str, bytes]:
             if cnt != 1:
                 raise RuntimeError(f"{key} ({scid}): expected 1 occurrence of {old_pos}, found {cnt}")
             out[key] = txt.replace(old_pos, new_pos, 1).encode("latin1")
+    return out
+
+
+def build_gi_a_r2_floating_sign_fix(mp_map: LazyTank) -> Dict[str, bytes]:
+    """Remove the orphaned floating sign_glb_01 (0x08f00115, 'Town of Quillrabe, 297')
+    in Lang's Goblin Dungeon (gi_a_r2) that hangs mid-air past the stair corner on
+    node 0x4da06a4e without a post_glb_01 across regular, veteran, and elite."""
+    out: Dict[str, bytes] = {}
+    sign_block_rx = re.compile(
+        r"\[t:sign_glb_01,n:0x08f00115\]\s*\{(?:[^{}]|\{[^{}]*\})*\}\s*",
+        re.IGNORECASE,
+    )
+    snc_line_rx = re.compile(
+        r"^\s*x\s+0x4da06a4e\s*=\s*0x08f00115\s*;\s*\r?\n",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    for diff in ("regular", "veteran", "elite"):
+        ig_key = f"world/maps/multiplayer_world/regions/gi_a_r2/objects/{diff}/interactive.gas"
+        ig_raw = mp_map.get(ig_key)
+        if ig_raw is None:
+            raise RuntimeError(f"Missing {ig_key} in MpWorld.dsmap")
+        ig_txt = ig_raw.decode("latin1")
+        ig_new, cnt = sign_block_rx.subn("", ig_txt)
+        if cnt != 1:
+            raise RuntimeError(f"{ig_key}: expected 1 block for 0x08f00115, removed {cnt}")
+        if "0x08f00115" in ig_new.lower():
+            raise RuntimeError(f"{ig_key}: 0x08f00115 still referenced after removal")
+        out[ig_key] = ig_new.encode("latin1")
+
+        snc_key = f"world/maps/multiplayer_world/regions/gi_a_r2/index/{diff}/streamer_node_content_index.gas"
+        snc_raw = mp_map.get(snc_key)
+        if snc_raw is None:
+            raise RuntimeError(f"Missing {snc_key} in MpWorld.dsmap")
+        snc_txt = snc_raw.decode("latin1")
+        snc_new, scnt = snc_line_rx.subn("", snc_txt)
+        if scnt != 1:
+            raise RuntimeError(f"{snc_key}: expected 1 SNC entry for 0x08f00115, removed {scnt}")
+        snc_norm = _normalize_snc(snc_new)
+        if "0x08f00115" in snc_norm.lower():
+            raise RuntimeError(f"{snc_key}: 0x08f00115 still present in SNC after removal")
+        out[snc_key] = snc_norm.encode("latin1")
     return out
 
 
@@ -2329,12 +2370,15 @@ def build_expansion_tank(game_dir: str, out_path: str) -> Tuple[int, int]:
                 raise RuntimeError(f"Duplicate output path between templates and regions: {path}")
         files.update(reg_files)
 
-        # 2b. Vanilla UP bugfixes (swamp2gi floating lever 0x08300045 + use_point 0x08300055)
-        swamp_fix = build_swamp2gi_lever_fix(mp_map)
-        for path in swamp_fix:
+        # 2b. Vanilla UP bugfixes (swamp2gi floating lever 0x08300045 + use_point 0x08300055,
+        # and gi_a_r2 orphaned floating sign 0x08f00115 over the stairs)
+        up_fixes: Dict[str, bytes] = {}
+        up_fixes.update(build_swamp2gi_lever_fix(mp_map))
+        up_fixes.update(build_gi_a_r2_floating_sign_fix(mp_map))
+        for path in up_fixes:
             if path in files:
-                raise RuntimeError(f"Duplicate output path for swamp2gi fix: {path}")
-        files.update(swamp_fix)
+                raise RuntimeError(f"Duplicate output path for vanilla UP fix: {path}")
+        files.update(up_fixes)
 
         # 3. Map & global metadata merges + vanilla spell/monster_types bugfixes
         files["world/maps/multiplayer_world/info/start_positions.gas"] = build_start_positions(mp_map, exp_map)
@@ -2364,10 +2408,10 @@ def build_expansion_tank(game_dir: str, out_path: str) -> Tuple[int, int]:
             description="Legends of Aranna Stronghold and Great Clock expansion integrated into Utraean Peninsula (multiplayer_world).",
             priority=0x5500,
         )
-        meta_count = nfiles - len(tpl_files) - len(reg_files) - len(swamp_fix)
+        meta_count = nfiles - len(tpl_files) - len(reg_files) - len(up_fixes)
         print(
             f"Built {out_path}: {nfiles} files ({len(tpl_files)} template, "
-            f"{len(reg_files)} region, {len(swamp_fix)} swamp2gi fix, {meta_count} metadata/patch; "
+            f"{len(reg_files)} region, {len(up_fixes)} vanilla UP fix, {meta_count} metadata/patch; "
             f"{siege_count} siege_nodes), {size_bytes:,} bytes, priority=0x5500"
         )
         return nfiles, size_bytes

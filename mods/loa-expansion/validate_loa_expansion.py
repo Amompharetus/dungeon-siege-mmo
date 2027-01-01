@@ -768,6 +768,17 @@ def validate(game_dir: str, mod_path: str) -> None:
                 errors.append(f"swamp2gi/{diff}/interactive.gas missing grounded lever 0x08300045 position (y=0.356485)")
             if not sw_sp or "0.278544,0.4,1.33057,0x9f7a1006" not in sw_sp.decode("latin1").lower():
                 errors.append(f"swamp2gi/{diff}/special.gas missing grounded use_point 0x08300055 position (y=0.4)")
+            # Verify Goblin Dungeon (gi_a_r2) orphaned floating sign 0x08f00115 removal
+            gi_int = vfs.get(f"world/maps/multiplayer_world/regions/gi_a_r2/objects/{diff}/interactive.gas")
+            gi_snc = vfs.get(f"world/maps/multiplayer_world/regions/gi_a_r2/index/{diff}/streamer_node_content_index.gas")
+            if not gi_int or "0x08f00115" in gi_int.decode("latin1").lower():
+                errors.append(f"gi_a_r2/{diff}/interactive.gas still contains orphaned floating sign 0x08f00115")
+            elif "0x08f00117" not in gi_int.decode("latin1").lower():
+                errors.append(f"gi_a_r2/{diff}/interactive.gas unexpectedly missing sibling sign 0x08f00117")
+            if not gi_snc or "0x08f00115" in gi_snc.decode("latin1").lower():
+                errors.append(f"gi_a_r2/{diff}/streamer_node_content_index.gas still references 0x08f00115")
+            elif "0x08f0012e" not in gi_snc.decode("latin1").lower():
+                errors.append(f"gi_a_r2/{diff}/streamer_node_content_index.gas unexpectedly missing sibling 0x08f0012e")
         # Verify world/contentdb/pcontent.skrit pricing patch is present and syntactically balanced
         pc_skrit_raw = mod.get("world/contentdb/pcontent.skrit")
         if not pc_skrit_raw:
