@@ -1306,6 +1306,16 @@ func (a *guiApp) launchGame(sv serverStatusItem, joinCode string) {
 		a.setProgress("idle", msg, 0, 0)
 	}
 
+	// 0. Auto-update launcher & game files before launching so clicking Play on a
+	// launcher that was left open across a patch always pulls the latest update.
+	a.setProgress("updating", "Checking for updates...", 0, 0)
+	if _, err := autoUpdateWithProgress(func(msg string, done, total int) {
+		a.setProgress("updating", msg, done, total)
+	}, false); err != nil {
+		fail(err.Error())
+		return
+	}
+
 	// 1. DirectPlay
 	a.setProgress("syncing", "Checking DirectPlay...", 0, 0)
 	if err := ensureDirectPlay(); err != nil {

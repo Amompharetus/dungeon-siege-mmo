@@ -153,9 +153,9 @@
     el.textContent = latestPatchLabel || fallback;
   }
 
-  async function syncLatestPatchMeta() {
+  async function syncLatestPatchMeta(forceRefresh = false) {
     try {
-      const data = await api('/api/patchnotes');
+      const data = await api('/api/patchnotes' + (forceRefresh ? '?refresh=1' : ''));
       if (data && Array.isArray(data.notes) && data.notes.length > 0) {
         patchNotesData = data;
         const lbl = extractPatchBadgeLabel(data.notes);
@@ -1245,6 +1245,7 @@
     });
 
     document.getElementById('hero-btn-updates').addEventListener('click', async () => {
+      syncLatestPatchMeta(true);
       try { await api('/api/check-updates', 'POST'); } catch (e) { showToast('error', e.message); }
     });
 
@@ -1397,6 +1398,7 @@
 
     // Play button
     async function triggerPlay(joinCode = '') {
+      syncLatestPatchMeta(true);
       try {
         const res = await api('/api/play', 'POST', {
           server_id: pendingJoinServerId || (state && state.server_id) || '',
