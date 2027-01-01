@@ -295,9 +295,9 @@ func enrichFriendsState(st *FriendsState, forcePresence bool) {
 					st.Friends[i].Zone = p.Zone
 				}
 				st.Friends[i].LastSeen = "Online"
-			} else if !st.Friends[i].Online && p.LastSeen != "" {
-				st.Friends[i].LastSeen = p.LastSeen
 			}
+			// Do not overwrite offline friends' LastSeen with website ladder in-game LastSeen;
+			// SiegePortal provides the authoritative launcher last-seen timestamp.
 		}
 	}
 	for i := range st.Incoming {
