@@ -338,8 +338,8 @@
     } else {
       totalDot.classList.toggle('is-on', anyOnline);
       totalTxt.textContent = anyOnline
-        ? `${totalOnline} ${totalOnline === 1 ? 'Adventurer' : 'Adventurers'} Online`
-        : 'Realms Standing By';
+        ? `${totalOnline} ${totalOnline === 1 ? 'adventurer' : 'adventurers'} online`
+        : 'Realms standing by';
     }
   }
 
