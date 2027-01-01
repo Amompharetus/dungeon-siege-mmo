@@ -15,6 +15,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -2133,15 +2134,63 @@ func buildAccountArmory(account string) (*AccountArmoryResponse, error) {
 		if ch.XP > 0 {
 			resp.TotalXP += ch.XP
 		}
-		if ch.LastSeenTime > resp.LastSeenTime {
-			resp.LastSeenTime = ch.LastSeenTime
-			if ch.LastSeen != "" {
-				resp.LastSeen = ch.LastSeen
+	}
+
+	// Account-level header status shows launcher presence / launcher last seen (never character
+	// in-game last seen; individual character rows & Character Armory keep their own in-game dates).
+	launcherTime := acct.LauncherLastSeen
+	if launcherTime.IsZero() && !acct.LastLogin.IsZero() && acct.LastLogin.Year() >= 2020 {
+		launcherTime = acct.LastLogin
+	}
+	if portalPres, ok := fetchPortalAccountPresence(canonicalAcct); ok {
+		if portalPres.LauncherOnline && !resp.IsOnline {
+			resp.IsOnline = true
+			resp.OnlineShard = "Launcher"
+		}
+		if portalPres.LastSeenTime > 0 {
+			pt := time.Unix(portalPres.LastSeenTime, 0).UTC()
+			if pt.After(launcherTime) {
+				launcherTime = pt
 			}
 		}
 	}
+	if resp.IsOnline {
+		resp.LastSeen = "Online"
+		resp.LastSeenTime = time.Now().Unix()
+	} else if !launcherTime.IsZero() && launcherTime.Year() >= 2020 {
+		resp.LastSeenTime = launcherTime.Unix()
+		resp.LastSeen = formatRelativeTime(launcherTime)
+	}
 
 	return resp, nil
+}
+
+type portalAccountPresence struct {
+	Online         bool   `json:"online"`
+	Shard          string `json:"shard"`
+	LauncherOnline bool   `json:"launcher_online"`
+	LastSeen       string `json:"last_seen"`
+	LastSeenTime   int64  `json:"last_seen_time"`
+}
+
+func fetchPortalAccountPresence(account string) (portalAccountPresence, bool) {
+	var out portalAccountPresence
+	if strings.TrimSpace(portalURL) == "" || strings.TrimSpace(account) == "" {
+		return out, false
+	}
+	c := &http.Client{Timeout: 400 * time.Millisecond}
+	resp, err := c.Get(portalURL + "/api/presence/account?name=" + url.QueryEscape(account))
+	if err != nil {
+		return out, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, false
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, false
+	}
+	return out, true
 }
 
 func handleAPIAccountArmory(w http.ResponseWriter, r *http.Request) {

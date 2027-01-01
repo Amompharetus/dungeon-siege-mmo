@@ -367,12 +367,13 @@ type RealmStatus struct {
 }
 
 type Account struct {
-	Name      string              `json:"name"`
-	Banned    bool                `json:"banned"`
-	SaveSHA   string              `json:"save_sha"`
-	SaveTime  time.Time           `json:"save_time"`
-	LastLogin time.Time           `json:"last_login"`
-	Chars     map[string]*CharRec `json:"chars"`
+	Name             string              `json:"name"`
+	Banned           bool                `json:"banned"`
+	SaveSHA          string              `json:"save_sha"`
+	SaveTime         time.Time           `json:"save_time"`
+	LastLogin        time.Time           `json:"last_login"`
+	LauncherLastSeen time.Time           `json:"launcher_last_seen,omitempty"`
+	Chars            map[string]*CharRec `json:"chars"`
 }
 
 type CharRec struct {

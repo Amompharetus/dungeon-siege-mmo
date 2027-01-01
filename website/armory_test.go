@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -567,5 +568,85 @@ func TestAccountArmory(t *testing.T) {
 	}
 	if !got.Characters[0].HasPortrait || got.Characters[0].PortraitURL == "" {
 		t.Fatalf("expected portrait url for Alpha")
+	}
+}
+
+func TestAccountArmoryUsesLauncherLastSeenNotInGame(t *testing.T) {
+	origPortalDir := portalDir
+	origPortalURL := portalURL
+	defer func() {
+		portalDir = origPortalDir
+		portalURL = origPortalURL
+		accountZipMu.Lock()
+		accountZipCache = map[string]cachedAccountZip{}
+		accountZipMu.Unlock()
+		realmCache = &cachedBuild[RealmStatus]{ttl: 3 * time.Second, build: buildRealmStatus}
+	}()
+
+	tmp := t.TempDir()
+	portalDir = tmp
+	_ = os.MkdirAll(filepath.Join(tmp, "portal-data", "saves", "launcheruser"), 0o755)
+	_ = os.MkdirAll(filepath.Join(tmp, "portal-data"), 0o755)
+
+	partyGas := `[party]{[hero]{[actor]{alignment=aa_good;}[aspect]{model=m_c_gah_fb_pos_a1;}[common]{screen_name="SoloHero";}[skills]{melee_level=30.0;uber_level=30.0;}}}`
+	// Character played in-game 5 days ago
+	charInGameTime := time.Now().UTC().Add(-5 * 24 * time.Hour)
+	infoGas := fmt.Sprintf("[info]\n{\nregion = town_center;\nsave_time = %d;\n}\n", charInGameTime.Unix())
+	dsp := buildTestDsparty(map[string][]byte{
+		"party.gas": []byte(partyGas),
+		"info.gas":  []byte(infoGas),
+	})
+	writeTestSaveZip(t, filepath.Join(tmp, "portal-data", "saves", "launcheruser", "current.zip"), map[string][]byte{
+		"Save/SoloHero.dsparty": dsp,
+	})
+
+	// Account was on the launcher 2 hours ago (much newer than 5-day-old in-game character)
+	launcherTime := time.Now().UTC().Add(-2 * time.Hour)
+	accts := []*Account{{
+		Name:             "LauncherUser",
+		SaveSHA:          "sha1",
+		SaveTime:         charInGameTime,
+		LastLogin:        time.Now().UTC().Add(-10 * 24 * time.Hour),
+		LauncherLastSeen: launcherTime,
+		Chars: map[string]*CharRec{
+			"solohero": {Name: "SoloHero", XP: 500000, Updated: charInGameTime},
+		},
+	}}
+	ab, _ := json.Marshal(accts)
+	_ = os.WriteFile(filepath.Join(tmp, "portal-data", "accounts.json"), ab, 0o644)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/presence/account" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"account":         "LauncherUser",
+				"online":          false,
+				"launcher_online": false,
+				"last_seen":       "2 hours ago",
+				"last_seen_time":  launcherTime.Unix(),
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"server_name": "Test", "servers": []any{}})
+	}))
+	defer ts.Close()
+	portalURL = ts.URL
+	realmCache = &cachedBuild[RealmStatus]{ttl: 3 * time.Second, build: buildRealmStatus}
+
+	resp, err := buildAccountArmory("LauncherUser")
+	if err != nil {
+		t.Fatalf("buildAccountArmory failed: %v", err)
+	}
+	if resp.IsOnline {
+		t.Fatalf("expected offline account, got online shard=%q", resp.OnlineShard)
+	}
+	if resp.LastSeen != "2 hours ago" {
+		t.Fatalf("account header LastSeen = %q, want '2 hours ago' (launcher last seen)", resp.LastSeen)
+	}
+	if len(resp.Characters) != 1 {
+		t.Fatalf("expected 1 character, got %d", len(resp.Characters))
+	}
+	// Character row itself must STILL show in-game last seen (5 days ago), NOT launcher last seen!
+	if resp.Characters[0].LastSeen != "5 days ago" {
+		t.Fatalf("character row LastSeen = %q, want '5 days ago' (in-game last seen)", resp.Characters[0].LastSeen)
 	}
 }
