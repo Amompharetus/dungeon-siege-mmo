@@ -1,5 +1,5 @@
 // autohost.cpp — drives the DS1 front-end menus so a dedicated host starts a multiplayer game unattended.
-// Runs on the game's main thread (called from the PeekMessageA hook).
+// Runs on the game's main thread (called from the PeekMessageA hook). See 03-analysis/RE-02-ui-automation.md.
 #include <cstdint>
 #include "siegehost.h"
 #include "engine.h"
@@ -262,6 +262,7 @@ void WriteHeartbeat(const char* ws, const char* phase) {
         fputs(PvpZoneHeartbeatLines().c_str(), f);
         fputs(Respawn_HeartbeatLines().c_str(), f);
         fputs(Headless_HeartbeatLines().c_str(), f);
+        fputs(TalkFix_HeartbeatLines().c_str(), f);
         fclose(f);
     }
 }

@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <string>
 
-#define SIEGEHOST_VERSION "1.5.62"
+#define SIEGEHOST_VERSION "1.5.63"
 
 enum class Role { None, Server, Client };
 
@@ -101,6 +101,12 @@ struct Config {
     int         headlessRenderSkip       = 1;
     int         headlessRenderIntervalMs = 5000;
     int         headlessTargetFps        = 60;
+    // [TalkFix] (1.5.63 - releases stuck JAT_TALK on vendors/NPCs + client LOS abort RPC)
+    int         talkFixEnabled           = 1;
+    int         talkFixShopMaxSeconds    = 15;
+    int         talkFixNpcMaxSeconds     = 30;
+    int         talkFixGraceMs           = 2000;
+    float       talkFixMaxRange          = 16.0f;
 };
 
 extern HWND g_gameHwnd;
@@ -168,3 +174,4 @@ bool JG_IsDpnidVerified(DWORD dpnid);
 #include "levelannounce.h"
 #include "respawn.h"
 #include "headless.h"
+#include "talkfix.h"

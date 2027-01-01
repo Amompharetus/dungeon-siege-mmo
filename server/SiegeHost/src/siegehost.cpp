@@ -12,6 +12,7 @@
 #include <vector>
 #include "siegehost.h"
 #include "characterabilities.h"
+#include "holidayevent.h"
 #include "chatlog.h"
 
 // ----------------------------------------------------------------------------------------------
@@ -192,6 +193,13 @@ static void LoadConfig() {
     g_cfg.abilityKeys[1] = IniString(ca, "Key1", "W", ini);
     g_cfg.abilityKeys[2] = IniString(ca, "Key2", "E", ini);
     g_cfg.abilityKeys[3] = IniString(ca, "Key3", "R", ini);
+    const char* he = "HolidayEvent";
+    g_cfg.holidayEventEnabled    = GetPrivateProfileIntA(he, "Enabled", 1, ini.c_str());
+    g_cfg.holidayNormalChancePct = GetPrivateProfileIntA(he, "NormalChancePct", 2, ini.c_str());
+    g_cfg.holidayBossChancePct   = GetPrivateProfileIntA(he, "BossChancePct", 10, ini.c_str());
+    g_cfg.holidayPowerPct        = GetPrivateProfileIntA(he, "PowerPct", 10, ini.c_str());
+    g_cfg.holidayPowerFlat       = GetPrivateProfileIntA(he, "PowerFlat", 4, ini.c_str());
+    g_cfg.holidayPowerMax        = GetPrivateProfileIntA(he, "PowerMax", 15, ini.c_str());
     const char* rs = "Respawn";
     g_cfg.respawnEnabled           = GetPrivateProfileIntA(rs, "Enabled", 1, ini.c_str());
     g_cfg.respawnNormalSeconds     = GetPrivateProfileIntA(rs, "NormalSeconds", 1800, ini.c_str());
@@ -214,6 +222,18 @@ static void LoadConfig() {
     g_cfg.headlessRenderSkip       = GetPrivateProfileIntA(hl, "RenderSkip", 1, ini.c_str());
     g_cfg.headlessRenderIntervalMs = GetPrivateProfileIntA(hl, "RenderIntervalMs", 5000, ini.c_str());
     g_cfg.headlessTargetFps        = GetPrivateProfileIntA(hl, "TargetFps", 60, ini.c_str());
+    const char* tf = "TalkFix";
+    g_cfg.talkFixEnabled           = GetPrivateProfileIntA(tf, "Enabled", 1, ini.c_str());
+    g_cfg.talkFixShopMaxSeconds    = GetPrivateProfileIntA(tf, "ShopMaxSeconds", 15, ini.c_str());
+    g_cfg.talkFixNpcMaxSeconds     = GetPrivateProfileIntA(tf, "NpcMaxSeconds", 30, ini.c_str());
+    g_cfg.talkFixGraceMs           = GetPrivateProfileIntA(tf, "GraceMs", 2000, ini.c_str());
+    {
+        std::string v = IniString(tf, "MaxRange", "", ini);
+        if (!v.empty()) {
+            float f = (float)atof(v.c_str());
+            if (f >= 2.0f && f <= 100.0f) g_cfg.talkFixMaxRange = f;
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -1151,8 +1171,8 @@ static BOOL WINAPI HookPeekMessageA(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, U
         CharacterAbilities_Tick();
         SharedStash_Tick();
         if (g_cfg.role != Role::Server) { Gamepad_Tick(); HostHide_ClientTick(); }
-        if (g_cfg.role == Role::Server) { AutoHostTick(); HostHide_ServerTick(); LabMoveLocTick(); AreaScaleTick(); ShopStockTick(); InvFixTick(); QuestModeTick(); JipQueueTick(); PvpZoneTick(); DoorFixTick(); LevelAnnounce_Tick(); Respawn_Tick(); }
-        else if (g_cfg.role == Role::Client) { AutoJoinTick(); InvFixTick(); QuestModeTick(); ShopStockClientTick(); ChatFixTick(); ChatHistoryTick(); PartyPanelTick(); PanelFilterTick(); ChatDiagTick(); PartyPanelDiagTick(); PvpZoneTick(); DoorFixTick(); }
+        if (g_cfg.role == Role::Server) { AutoHostTick(); HostHide_ServerTick(); LabMoveLocTick(); AreaScaleTick(); ShopStockTick(); InvFixTick(); QuestModeTick(); JipQueueTick(); PvpZoneTick(); DoorFixTick(); LevelAnnounce_Tick(); HolidayEvent_Tick(); Respawn_Tick(); TalkFix_ServerTick(); }
+        else if (g_cfg.role == Role::Client) { AutoJoinTick(); InvFixTick(); QuestModeTick(); ShopStockClientTick(); ChatFixTick(); ChatHistoryTick(); PartyPanelTick(); PanelFilterTick(); ChatDiagTick(); PartyPanelDiagTick(); PvpZoneTick(); DoorFixTick(); TalkFix_ClientTick(); }
     }
     BOOL res = g_origPeek(msg, wnd, fmin, fmax, remove);
     if (g_cfg.role == Role::Server && GetCurrentThreadId() == g_mainThread &&
@@ -1508,8 +1528,8 @@ static void Startup() {
     if (g_cfg.role != Role::Server) { Gamepad_Init(); HostHide_ClientInstall(); EndGameSummaryFix_Install(); }
     StagingImportDisableInstall();
     if (g_cfg.role == Role::Client) ClientHostDisableInstall();
-    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); NR_Install(); HasteFixInstall(); LevelAnnounce_Init(); ChatLog_Init(); Respawn_Init(); Headless_Init(); }
-    else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
+    if (g_cfg.role == Role::Server) { AreaScaleInstall(); ShopStockInstall(); InvFixInstall(); McpFixInstall(); QuestModeInstall(); JipQueueInstall(); DoorFixInstall(); NR_Install(); HasteFixInstall(); LevelAnnounce_Init(); HolidayEvent_Init(); ChatLog_Init(); Respawn_Init(); Headless_Init(); TalkFix_Init(); }
+    else { InvFixInstall(); McpFixInstall(); QuestModeInstall(); ShopStockClientInstall(); DoorFixInstall(); PrefsFixInstall(); TooltipFixInstall(); TalkFix_Init(); }   // 0.9.0: the backpack cap has to come off on a player's own machine too
     if (g_cfg.role == Role::Client) { ChatFixInstall(); PartyPanelInstall(); PortraitFixInstall(); if (g_cfg.showOtherPlayers) PanelHostFilterInstall(); PortraitDiagInstall(); ChatDiagInstall(); AreaScaleClientDiagInstall(); }
     else if (g_cfg.role == Role::None) { ChatFixGameMsgCooldownInstall(); }
 
